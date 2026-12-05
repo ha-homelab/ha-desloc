@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/ci.yml"
 LOCK = ROOT / ".github/requirements-windows-tests.txt"
 JOB = "windows-capture"
+TESTS_JOB = "tests"
 TARGET = "tests/test_capture_platform.py"
 MASKING_KEYS = ("if", "continue-on-error")
 
@@ -93,6 +94,40 @@ class WindowsCaptureJobContract(unittest.TestCase):
                     r"^--hash=sha256:[0-9a-f]{64}$",
                     f"{name} in {LOCK.name} has a malformed hash",
                 )
+
+
+class TestsJobContract(unittest.TestCase):
+    """The Linux test job must keep failing CI when the tests fail."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+
+    def job(self):
+        self.assertIn(TESTS_JOB, self.jobs, f"ci.yml must keep the {TESTS_JOB} job")
+        return self.jobs[TESTS_JOB]
+
+    def test_tests_job_cannot_be_skipped_or_masked(self):
+        job = self.job()
+        for key in MASKING_KEYS:
+            self.assertNotIn(
+                key,
+                job,
+                f"the {TESTS_JOB} job must always run and always fail; remove the job-level {key}",
+            )
+
+    def test_pytest_step_cannot_be_skipped_or_masked(self):
+        steps = [step for step in self.job().get("steps", [])
+                 if "pytest" in (step.get("run") or "")]
+        self.assertEqual(
+            len(steps), 1, f"the {TESTS_JOB} job must run pytest exactly once; found {len(steps)}"
+        )
+        for key in MASKING_KEYS:
+            self.assertNotIn(
+                key,
+                steps[0],
+                f"the {TESTS_JOB} pytest step must always run and always fail; remove {key}",
+            )
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ import secrets
 import signal
 import socket
 import subprocess
+import sys
 import time
 
 from mimic.sources.mitm import Mitm, hosts
@@ -29,6 +30,45 @@ def write_private(path: Path, data: str) -> None:
 
 def state() -> dict:
     return json.loads(STATE.read_text())
+
+
+def venv_script(name: str) -> Path:
+    """Locate a console script in the active virtual environment.
+
+    The scripts directory is ``bin`` on POSIX and ``Scripts`` on Windows.
+    """
+    suffix = ".exe" if os.name == "nt" else ""
+    active = Path(sys.executable).with_name(f"{name}{suffix}")
+    if active.is_file():
+        return active
+    return ROOT / ".venv" / ("Scripts" if os.name == "nt" else "bin") / f"{name}{suffix}"
+
+
+def process_command(pid: int) -> str | None:
+    """Return a running process's command line, or None when the PID is unused."""
+    if os.name == "nt":
+        query = f'(Get-CimInstance Win32_Process -Filter "ProcessId={pid}").CommandLine'
+        command = ["powershell", "-NoProfile", "-NonInteractive", "-Command", query]
+    else:
+        command = ["ps", "-p", str(pid), "-o", "command="]
+    try:
+        result = subprocess.run(command, text=True, capture_output=True)
+    except OSError as error:
+        raise RuntimeError("Unable to inspect the capture process; refusing to signal it") from error
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip() or None
+
+
+def terminate(pid: int) -> None:
+    """Stop a process whose identity was already checked."""
+    if os.name != "nt":
+        os.kill(pid, signal.SIGTERM)
+        return
+    result = subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"],
+                            text=True, capture_output=True)
+    if result.returncode != 0:
+        raise RuntimeError("Unable to stop the capture process")
 
 
 def client() -> Mitm:
@@ -75,7 +115,7 @@ def start() -> None:
     }
     # JSON is valid YAML, avoiding shell expansion of passwords or regexes.
     write_private(conf / "config.yaml", json.dumps(config, indent=2))
-    command = [str(ROOT / ".venv/bin/mitmweb"), "--set", f"confdir={conf}"]
+    command = [str(venv_script("mitmweb")), "--set", f"confdir={conf}"]
     with (PRIVATE / "proxy.log").open("ab") as log:
         proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log,
                                 stderr=log, start_new_session=True)
@@ -156,22 +196,22 @@ def export() -> None:
 def run_mimic(arguments: list[str]) -> None:
     info = state()
     env = dict(os.environ, MITM_URL=info["url"], MITM_TOKEN=info["token"])
-    raise SystemExit(subprocess.call([str(ROOT / ".venv/bin/mimic"), *arguments], env=env))
+    raise SystemExit(subprocess.call([str(venv_script("mimic")), *arguments], env=env))
 
 
 def stop() -> None:
     info = state()
-    processes = [(info["pid"], (str(ROOT / ".venv/bin/mitmweb"), str(PRIVATE / "mitmproxy")))]
+    processes = [(info["pid"], (str(venv_script("mitmweb")), str(PRIVATE / "mitmproxy")))]
     if info.get("certificate_pid"):
         processes.append((info["certificate_pid"], (str(ROOT / "scripts/certificate_server.py"),)))
     # Check command identity before signalling PIDs loaded from disk.
     for pid, expected in processes:
-        result = subprocess.run(["ps", "-p", str(pid), "-o", "command="], text=True, capture_output=True)
-        if result.returncode != 0:
+        command = process_command(pid)
+        if command is None:
             continue
-        if not all(part in result.stdout for part in expected):
+        if not all(part in command for part in expected):
             raise RuntimeError("PID identity changed; refusing to signal it")
-        os.kill(pid, signal.SIGTERM)
+        terminate(pid)
     print("Proxy stopped. Set the iPhone Wi-Fi proxy to Off and remove the temporary mitmproxy profile.")
 
 

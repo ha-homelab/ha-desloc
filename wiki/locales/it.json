@@ -1,5 +1,5 @@
 {
-  "source_sha256": "9ee3361a0d556ca069e9060d8744ba7ec77dce73035e8af1c4af2d3edff0f062",
+  "source_sha256": "72a24d33021d9c4259fe1c1dc0f6c14e2ff932b8373b1cf27b142a8ab748a547",
   "messages": {
     "m001": "Wiki DESLOC · Una casa migliore per le tue serrature",
     "m002": "Vai al contenuto",
@@ -248,6 +248,9 @@
     "m245": "Nessuna guida corrispondente. Prova “accesso”, “PIN” o “sconosciuto”.",
     "m246": "Copiato",
     "m247": "Selezionato — copia manualmente",
+    "m248": "Un proprietario ha confermato rilevamento, blocco e sblocco e i valori della batteria su Home Assistant 2026.11.3 con l’integrazione 0.4.3 su Windows 11. Firmware: <code>DES.AAN_F001.A03_20261016</code>. La creazione del PIN e il segnale Wi-Fi non sono stati provati.",
+    "m249": "Leggi il resoconto della V150 Plus ↗",
+    "m250": "Lo strumento di acquisizione funziona anche su Windows 11. In PowerShell, richiama <code>.venv\\Scripts\\python.exe</code> invece di <code>.venv/bin/python</code>; trova <code>mitmweb</code> e <code>mimic</code> nello stesso ambiente virtuale.",
     "a001": "La wiki del progetto DESLOC. Installa l’integrazione Home Assistant e la scheda serratura, collega l’account, crea una dashboard compatta e comprendi lo stato riportato della serratura.",
     "a002": "DESLOC · Una casa migliore per le tue serrature",
     "a003": "Una guida indipendente a DESLOC in Home Assistant. Installazione, dashboard, compatibilità e risoluzione pratica dei problemi.",

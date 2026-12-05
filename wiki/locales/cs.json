@@ -1,5 +1,5 @@
 {
-  "source_sha256": "9ee3361a0d556ca069e9060d8744ba7ec77dce73035e8af1c4af2d3edff0f062",
+  "source_sha256": "72a24d33021d9c4259fe1c1dc0f6c14e2ff932b8373b1cf27b142a8ab748a547",
   "messages": {
     "m001": "Wiki DESLOC · Lepší domov pro vaše zámky",
     "m002": "Přejít k obsahu",
@@ -248,6 +248,9 @@
     "m245": "Žádný odpovídající průvodce. Zkuste „přihlášení“, „PIN“ nebo „neznámý“.",
     "m246": "Zkopírováno",
     "m247": "Vybráno — zkopírujte ručně",
+    "m248": "Majitel potvrdil nalezení, zamykání a odemykání i hlášení baterie v Home Assistant 2026.11.3 s integrací 0.4.3 v systému Windows 11. Firmware: <code>DES.AAN_F001.A03_20261016</code>. Vytvoření PIN a signál Wi-Fi se netestovaly.",
+    "m249": "Přečíst hlášení k V150 Plus ↗",
+    "m250": "Nástroj pro zachytávání funguje i ve Windows 11. V PowerShellu volejte <code>.venv\\Scripts\\python.exe</code> místo <code>.venv/bin/python</code>; sám najde <code>mitmweb</code> a <code>mimic</code> ve stejném virtuálním prostředí.",
     "a001": "Wiki projektu DESLOC. Nainstalujte integraci Home Assistant a kartu zámku, připojte účet, vytvořte kompaktní přehled a pochopte hlášený stav zámku.",
     "a002": "DESLOC · Lepší domov pro vaše zámky",
     "a003": "Nezávislý průvodce DESLOC v Home Assistant. Instalace, přehledy, kompatibilita a praktické řešení potíží.",

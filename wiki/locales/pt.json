@@ -1,5 +1,5 @@
 {
-  "source_sha256": "9ee3361a0d556ca069e9060d8744ba7ec77dce73035e8af1c4af2d3edff0f062",
+  "source_sha256": "72a24d33021d9c4259fe1c1dc0f6c14e2ff932b8373b1cf27b142a8ab748a547",
   "messages": {
     "m001": "Wiki DESLOC · Uma casa melhor para suas fechaduras",
     "m002": "Ir para o conteúdo",
@@ -248,6 +248,9 @@
     "m245": "Nenhum guia encontrado. Tente “login”, “PIN” ou “desconhecido”.",
     "m246": "Copiado",
     "m247": "Selecionado — copie manualmente",
+    "m248": "Um proprietário confirmou descoberta, trancar e destrancar, e leituras de bateria no Home Assistant 2026.11.3 com a integração 0.4.3 no Windows 11. Firmware: <code>DES.AAN_F001.A03_20261016</code>. A criação de PIN e o sinal Wi-Fi não foram testados.",
+    "m249": "Ler o relato da V150 Plus ↗",
+    "m250": "A ferramenta de captura também funciona no Windows 11. No PowerShell, chame <code>.venv\\Scripts\\python.exe</code> em vez de <code>.venv/bin/python</code>; ela encontra <code>mitmweb</code> e <code>mimic</code> no mesmo ambiente virtual.",
     "a001": "A wiki do projeto DESLOC. Instale a integração do Home Assistant e o cartão de fechadura, conecte sua conta, monte um painel compacto e entenda o estado informado da fechadura.",
     "a002": "DESLOC · Uma casa melhor para suas fechaduras",
     "a003": "Um guia independente de DESLOC no Home Assistant. Instalação, painéis, compatibilidade e solução prática de problemas.",

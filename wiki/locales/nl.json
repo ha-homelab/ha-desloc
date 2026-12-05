@@ -1,5 +1,5 @@
 {
-  "source_sha256": "9ee3361a0d556ca069e9060d8744ba7ec77dce73035e8af1c4af2d3edff0f062",
+  "source_sha256": "72a24d33021d9c4259fe1c1dc0f6c14e2ff932b8373b1cf27b142a8ab748a547",
   "messages": {
     "m001": "DESLOC-wiki · Een beter thuis voor je sloten",
     "m002": "Naar de inhoud",
@@ -248,6 +248,9 @@
     "m245": "Geen gids gevonden. Probeer “inloggen”, “pincode” of “onbekend”.",
     "m246": "Gekopieerd",
     "m247": "Geselecteerd — handmatig kopiëren",
+    "m248": "Een eigenaar bevestigde ontdekking, vergrendelen en ontgrendelen en batterijwaarden op Home Assistant 2026.11.3 met integratie 0.4.3 op Windows 11. Firmware: <code>DES.AAN_F001.A03_20261016</code>. Pincode aanmaken en wifi-signaal zijn niet getest.",
+    "m249": "Lees het verslag over de V150 Plus ↗",
+    "m250": "Het opnamehulpmiddel werkt ook op Windows 11. Gebruik in PowerShell <code>.venv\\Scripts\\python.exe</code> in plaats van <code>.venv/bin/python</code>; het vindt <code>mitmweb</code> en <code>mimic</code> in dezelfde virtuele omgeving.",
     "a001": "De DESLOC-projectwiki. Installeer de Home Assistant-integratie en slotkaart, verbind je account, maak een compact dashboard en begrijp de gemelde slotstatus.",
     "a002": "DESLOC · Een beter thuis voor je sloten",
     "a003": "Een onafhankelijke gids voor DESLOC in Home Assistant. Installatie, dashboards, compatibiliteit en praktische probleemoplossing.",

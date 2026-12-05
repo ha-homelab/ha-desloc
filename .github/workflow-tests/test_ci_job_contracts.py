@@ -15,7 +15,11 @@ shape instead. Generated-file integrity itself (the marker, the action pins and
 the CodeQL release) stays with `scripts/workflow_contracts.py`.
 """
 
+import json
+import os
 import re
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -32,6 +36,7 @@ SCOPE_CONDITION = "${{ needs.scope.outputs.run == 'true' }}"
 RELEASE_VALIDATION = "./.github/workflows/quality-gate.yml"
 BYPASS_TERMS = ("cancelled()", "always()", "failure()")
 SUCCESS_REFERENCE = re.compile(r"needs\.[A-Za-z0-9_-]+\.result == 'success'")
+GATE_SCRIPT = re.compile(r"python3 - <<'PY'\n(?P<script>.*?)\nPY", re.DOTALL)
 JOB = "windows-capture"
 TESTS_JOB = "tests"
 TARGET = "tests/test_capture_platform.py"
@@ -260,6 +265,81 @@ class ReleasePipelineJobContract(unittest.TestCase):
                 SUCCESS_REFERENCE,
                 f"{name} bypasses the default needs check but requires no successful result: {condition}",
             )
+
+    def gate_script(self):
+        """The inline Python the release gate uses to judge every result."""
+        for step in self.jobs["gate"].get("steps", []):
+            match = GATE_SCRIPT.search(step.get("run") or "")
+            if match:
+                return match.group("script")
+        self.fail("the release gate must keep its inline result check")
+
+    def run_release_gate(self, results, *, fuzz_required=False):
+        environment = dict(
+            os.environ,
+            RESULTS=json.dumps(results),
+            FUZZ_REQUIRED="true" if fuzz_required else "false",
+        )
+        return subprocess.run(
+            [sys.executable, "-c", self.gate_script()],
+            env=environment,
+            capture_output=True,
+            text=True,
+        )
+
+    @staticmethod
+    def passing_results():
+        return {
+            "prepare": {"result": "success", "outputs": {"status": "ready"}},
+            "checks": {"result": "success", "outputs": {}},
+            "build": {"result": "success", "outputs": {}},
+            "fuzz": {"result": "skipped", "outputs": {}},
+        }
+
+    def test_gate_requires_successful_checks_and_build(self):
+        accepted = self.run_release_gate(self.passing_results())
+        self.assertEqual(
+            accepted.returncode, 0, f"the gate must accept a successful release: {accepted.stdout}{accepted.stderr}"
+        )
+        for name in ("checks", "build"):
+            for outcome in ("failure", "skipped"):
+                results = self.passing_results()
+                results[name]["result"] = outcome
+                process = self.run_release_gate(results)
+                self.assertNotEqual(
+                    process.returncode,
+                    0,
+                    f"the gate must block when {name} is {outcome}: {process.stdout}{process.stderr}",
+                )
+
+    def test_version_required_excuses_only_the_build(self):
+        skipped = self.passing_results()
+        skipped["prepare"]["outputs"]["status"] = "version-required"
+        skipped["build"]["result"] = "skipped"
+        accepted = self.run_release_gate(skipped)
+        self.assertEqual(
+            accepted.returncode,
+            0,
+            f"a version-required release must pass without a build: {accepted.stdout}{accepted.stderr}",
+        )
+        built = self.passing_results()
+        built["prepare"]["outputs"]["status"] = "version-required"
+        process = self.run_release_gate(built)
+        self.assertNotEqual(
+            process.returncode,
+            0,
+            f"the gate must not accept a build the version plan did not request: {process.stdout}{process.stderr}",
+        )
+        unchecked = self.passing_results()
+        unchecked["prepare"]["outputs"]["status"] = "version-required"
+        unchecked["build"]["result"] = "skipped"
+        unchecked["checks"]["result"] = "skipped"
+        process = self.run_release_gate(unchecked)
+        self.assertNotEqual(
+            process.returncode,
+            0,
+            f"the version-required exception must not excuse checks: {process.stdout}{process.stderr}",
+        )
 
     def test_release_gate_collects_validation_results(self):
         gate = self.jobs["gate"]

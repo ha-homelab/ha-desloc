@@ -46,7 +46,8 @@ def venv_script(name: str) -> Path:
 
 def process_command(pid: int) -> str | None:
     """Return a running process's command line, or None when the PID is unused."""
-    if os.name == "nt":
+    windows = os.name == "nt"
+    if windows:
         query = f'(Get-CimInstance Win32_Process -Filter "ProcessId={pid}").CommandLine'
         command = ["powershell", "-NoProfile", "-NonInteractive", "-Command", query]
     else:
@@ -56,6 +57,10 @@ def process_command(pid: int) -> str | None:
     except OSError as error:
         raise RuntimeError("Unable to inspect the capture process; refusing to signal it") from error
     if result.returncode != 0:
+        # ps exits non-zero for an absent PID; PowerShell can fail for other
+        # reasons too, and that must not read as "not running".
+        if windows:
+            raise RuntimeError("Unable to inspect the capture process; refusing to signal it")
         return None
     return result.stdout.strip() or None
 

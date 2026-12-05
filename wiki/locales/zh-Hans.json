@@ -1,5 +1,5 @@
 {
-  "source_sha256": "9ee3361a0d556ca069e9060d8744ba7ec77dce73035e8af1c4af2d3edff0f062",
+  "source_sha256": "72a24d33021d9c4259fe1c1dc0f6c14e2ff932b8373b1cf27b142a8ab748a547",
   "messages": {
     "m001": "DESLOC Wiki · 为您的门锁安个更好的家",
     "m002": "跳至正文",
@@ -248,6 +248,9 @@
     "m245": "没有匹配的指南。试试“登录”、“PIN”或“未知”。",
     "m246": "已复制",
     "m247": "已选中 — 请手动复制",
+    "m248": "一位用户确认，在 Windows 11 上使用 Home Assistant 2026.11.3 和集成 0.4.3 时，设备发现、上锁与解锁以及电量上报均正常。固件：<code>DES.AAN_F001.A03_20261016</code>。PIN 创建和 Wi-Fi 信号未测试。",
+    "m249": "阅读 V150 Plus 报告 ↗",
+    "m250": "会话捕获辅助脚本同样可在 Windows 11 上运行。在 PowerShell 中，请调用 <code>.venv\\Scripts\\python.exe</code> 而不是 <code>.venv/bin/python</code>；它会在同一虚拟环境中找到 <code>mitmweb</code> 和 <code>mimic</code>。",
     "a001": "DESLOC 项目 wiki。安装 Home Assistant 集成与门锁卡片，连接账户，构建紧凑仪表盘，了解门锁上报状态。",
     "a002": "DESLOC · 为您的门锁安个更好的家",
     "a003": "Home Assistant 中 DESLOC 的独立指南。涵盖安装、仪表盘、兼容性和实用故障排除。",

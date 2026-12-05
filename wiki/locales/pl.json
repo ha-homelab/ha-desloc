@@ -1,5 +1,5 @@
 {
-  "source_sha256": "9ee3361a0d556ca069e9060d8744ba7ec77dce73035e8af1c4af2d3edff0f062",
+  "source_sha256": "72a24d33021d9c4259fe1c1dc0f6c14e2ff932b8373b1cf27b142a8ab748a547",
   "messages": {
     "m001": "Wiki DESLOC · Lepszy dom dla Twoich zamków",
     "m002": "Przejdź do treści",
@@ -248,6 +248,9 @@
     "m245": "Brak pasującego przewodnika. Spróbuj „logowanie”, „PIN” lub „nieznany”.",
     "m246": "Skopiowano",
     "m247": "Zaznaczono — skopiuj ręcznie",
+    "m248": "Właściciel potwierdził wykrywanie, ryglowanie i odryglowanie oraz raportowanie baterii w Home Assistant 2026.11.3 z integracją 0.4.3 w Windows 11. Firmware: <code>DES.AAN_F001.A03_20261016</code>. Tworzenia PIN-u i sygnału Wi-Fi nie testowano.",
+    "m249": "Przeczytaj zgłoszenie V150 Plus ↗",
+    "m250": "Narzędzie przechwytujące działa także w Windows 11. W PowerShellu wywołuj <code>.venv\\Scripts\\python.exe</code> zamiast <code>.venv/bin/python</code>; samo odnajduje <code>mitmweb</code> i <code>mimic</code> w tym samym środowisku wirtualnym.",
     "a001": "Wiki projektu DESLOC. Zainstaluj integrację Home Assistant i kartę zamka, połącz konto, zbuduj kompaktowy panel i zrozum zgłaszany stan zamka.",
     "a002": "DESLOC · Lepszy dom dla Twoich zamków",
     "a003": "Niezależny przewodnik po DESLOC w Home Assistant. Instalacja, panele, zgodność i praktyczne rozwiązywanie problemów.",

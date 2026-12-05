@@ -1,5 +1,5 @@
 {
-  "source_sha256": "9ee3361a0d556ca069e9060d8744ba7ec77dce73035e8af1c4af2d3edff0f062",
+  "source_sha256": "72a24d33021d9c4259fe1c1dc0f6c14e2ff932b8373b1cf27b142a8ab748a547",
   "messages": {
     "m001": "DESLOC Wiki · 도어록을 위한 더 편리한 공간",
     "m002": "본문으로 건너뛰기",
@@ -248,6 +248,9 @@
     "m245": "일치하는 안내서가 없습니다. “로그인”, “PIN” 또는 “알 수 없음”을 검색해 보세요.",
     "m246": "복사됨",
     "m247": "선택됨 — 수동으로 복사하세요",
+    "m248": "한 사용자가 Windows 11에서 Home Assistant 2026.11.3과 통합 0.4.3으로 기기 검색, 잠금·잠금 해제, 배터리 보고가 동작함을 확인했습니다. 펌웨어: <code>DES.AAN_F001.A03_20261016</code>. PIN 생성과 Wi-Fi 신호는 테스트되지 않았습니다.",
+    "m249": "V150 Plus 보고서 읽기 ↗",
+    "m250": "세션 캡처 도우미는 Windows 11에서도 실행됩니다. PowerShell에서는 <code>.venv\\Scripts\\python.exe</code>를 <code>.venv/bin/python</code> 대신 호출하세요. <code>mitmweb</code>과 <code>mimic</code>도 같은 가상 환경에서 찾습니다.",
     "a001": "DESLOC 프로젝트 wiki. Home Assistant 통합과 도어록 카드를 설치하고, 계정을 연결하고, 컴팩트 대시보드를 만들고, 보고된 도어록 상태를 이해하세요.",
     "a002": "DESLOC · 도어록을 위한 더 편리한 공간",
     "a003": "Home Assistant에서 DESLOC을 사용하기 위한 독립 안내서. 설치, 대시보드, 호환성 및 실용적인 문제 해결.",

@@ -1,5 +1,5 @@
 {
-  "source_sha256": "9ee3361a0d556ca069e9060d8744ba7ec77dce73035e8af1c4af2d3edff0f062",
+  "source_sha256": "72a24d33021d9c4259fe1c1dc0f6c14e2ff932b8373b1cf27b142a8ab748a547",
   "messages": {
     "m001": "Wiki de DESLOC · Un hogar mejor para tus cerraduras",
     "m002": "Saltar al contenido",
@@ -248,6 +248,9 @@
     "m245": "No hay guías coincidentes. Prueba «sesión», «PIN» o «desconocido».",
     "m246": "Copiado",
     "m247": "Seleccionado — copia manualmente",
+    "m248": "Un propietario confirmó descubrimiento, bloqueo y desbloqueo, e informes de batería en Home Assistant 2026.11.3 con la integración 0.4.3 en Windows 11. Firmware: <code>DES.AAN_F001.A03_20261016</code>. No se probaron la creación de PIN ni la señal Wi-Fi.",
+    "m249": "Leer el informe de la V150 Plus ↗",
+    "m250": "La herramienta de captura también funciona en Windows 11. En PowerShell, ejecuta <code>.venv\\Scripts\\python.exe</code> en lugar de <code>.venv/bin/python</code>; encuentra <code>mitmweb</code> y <code>mimic</code> en el mismo entorno virtual.",
     "a001": "La wiki del proyecto DESLOC. Instala la integración de Home Assistant y la tarjeta de cerradura, conecta tu cuenta, crea un panel compacto y comprende el estado comunicado de tu cerradura.",
     "a002": "DESLOC · Un hogar mejor para tus cerraduras",
     "a003": "Una guía independiente de DESLOC en Home Assistant. Instalación, paneles, compatibilidad y resolución práctica de problemas.",

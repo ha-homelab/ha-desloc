@@ -15,6 +15,15 @@
 - Complete dependency update migration to Renovate (#119).
 - reconcile lost creation responses (#117).
 
+### Added
+
+- Record the V150 Plus community compatibility report from issue #159 in the README, compatibility notes, and session capture guide.
+
+### Fixed
+
+- Resolve the capture helper's virtualenv console scripts on Windows (`.venv\Scripts\mitmweb.exe` and `mimic.exe`) instead of POSIX-only `.venv/bin` paths, so `capture.py start` and `capture.py mimic` work on Windows.
+- Identify and terminate the proxy in `capture.py stop` without the Unix `ps` command (CIM query, then `taskkill` on Windows).
+
 ### Upgrade
 
 The integration already includes its brand icons. HACS 2.x uses a legacy remote image URL for its update entity; installing this release alone does not replace that URL. Follow [the branding guide](docs/branding.md) to apply the optional customization. Restart Home Assistant after updating the integration. Existing configuration, authentication, and entity identifiers are preserved.

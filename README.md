@@ -13,9 +13,9 @@ available in [24 languages](docs/wiki.md#translations).
 
 An **unofficial cloud integration** for locks linked to the
 **DESLOC mobile app**. It automatically adds every lock returned by the account
-during setup. **C100 Plus is maintainer-tested; D110 Plus, K120 and K140 Plus have community
-success reports.** It provides lock/unlock controls, reported bolt state, battery
-percentage, and Wi-Fi signal in Home Assistant.
+during setup. **C100 Plus is maintainer-tested; D110 Plus, K120, K140 Plus and
+V150 Plus have community success reports.** It provides lock/unlock controls,
+reported bolt state, battery percentage, and Wi-Fi signal in Home Assistant.
 
 This project is independent of DESLOC, Home Assistant, and HACS. It does not
 provide local/offline or Bluetooth control. A D110 Plus owner
@@ -114,8 +114,8 @@ operation or compatibility with every discovered model.
 - Home Assistant **2026.9.1 or newer**; 2026.9.1 is the physical validation baseline; the current synthetic CI
   runtime is 2026.10.0. Keep the installed HA instance updated independently.
 - Locks already paired with the DESLOC app, with working cloud control.
-  C100 Plus is maintainer-tested; D110 Plus, K120 and K140 Plus have community success reports;
-  see [model compatibility](docs/compatibility.md) for details.
+  C100 Plus is maintainer-tested; D110 Plus, K120, K140 Plus and V150 Plus have
+  community success reports; see [model compatibility](docs/compatibility.md) for details.
 - HTTPS access from Home Assistant to `appadmin.desloc.com`.
   Keep the [verified HTTPS runtime profile](docs/security-design.md#supported-https-runtime-profile);
   the documented local check reports the actual host TLS settings.
@@ -253,10 +253,22 @@ account remained usable in the phone app without conflicts. These two issues
 are one owner’s reports. PIN creation was not tested; the integration version
 was not specified. Firmware details are in the compatibility notes.
 
+On December 4, 2026, **MMullery** reported a working
+[V150 Plus](https://github.com/ha-homelab/ha-desloc/issues/159) on firmware
+`DES.AAN_F001.A03_20261016`, integration 0.4.3, and HA Core 2026.11.3 on HA OS.
+The session was captured from an Android phone on Windows 11 with Python
+3.12.10; discovery, battery/status reporting, and lock and unlock from Home
+Assistant worked. PIN creation and Wi-Fi signal were not tested. The owner also
+hit two helper-script Windows failures, POSIX-only virtualenv paths and the Unix
+`ps` call in `capture.py stop`; both are fixed, so the helper uses Windows
+console-script paths and needs no Unix `ps`. This is a community report, not
+maintainer validation.
+
 Every lock entity exposes `model_validation: tested` for C100 Plus and
 `model_validation: experimental` for other model names. These labels record
-maintainer validation, not certification by the vendor. D110 Plus, K120 and K140 Plus retain
-their experimental runtime label while community reports are recorded in the docs.
+maintainer validation, not certification by the vendor. D110 Plus, K120, K140 Plus and
+V150 Plus retain their experimental runtime label while community reports are
+recorded in the docs.
 Unknown state codes remain
 unknown, and a command must receive a fresh matching report to be confirmed.
 

@@ -1,5 +1,5 @@
 {
-  "source_sha256": "9ee3361a0d556ca069e9060d8744ba7ec77dce73035e8af1c4af2d3edff0f062",
+  "source_sha256": "72a24d33021d9c4259fe1c1dc0f6c14e2ff932b8373b1cf27b142a8ab748a547",
   "messages": {
     "m001": "Wiki DESLOC · Un meilleur foyer pour vos serrures",
     "m002": "Aller au contenu",
@@ -248,6 +248,9 @@
     "m245": "Aucun guide correspondant. Essayez « connexion », « PIN » ou « inconnu ».",
     "m246": "Copié",
     "m247": "Sélectionné — copiez manuellement",
+    "m248": "Un propriétaire a confirmé la découverte, le verrouillage et le déverrouillage, ainsi que les valeurs de batterie sur Home Assistant 2026.11.3 avec l’intégration 0.4.3 sous Windows 11. Micrologiciel : <code>DES.AAN_F001.A03_20261016</code>. La création de PIN et le signal Wi-Fi n’ont pas été testés.",
+    "m249": "Lire le rapport sur la V150 Plus ↗",
+    "m250": "L’outil de capture fonctionne aussi sous Windows 11. Dans PowerShell, appelez <code>.venv\\Scripts\\python.exe</code> au lieu de <code>.venv/bin/python</code> ; il trouve <code>mitmweb</code> et <code>mimic</code> dans le même environnement virtuel.",
     "a001": "Le wiki du projet DESLOC. Installez l’intégration Home Assistant et la carte de serrure, connectez votre compte, créez un tableau de bord compact et comprenez l’état signalé de votre serrure.",
     "a002": "DESLOC · Un meilleur foyer pour vos serrures",
     "a003": "Un guide indépendant de DESLOC dans Home Assistant. Installation, tableaux de bord, compatibilité et dépannage pratique.",

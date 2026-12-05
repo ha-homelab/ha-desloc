@@ -8,7 +8,9 @@ import importlib.util
 import json
 import os
 import signal
+import subprocess
 import sys
+import time
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
@@ -82,12 +84,35 @@ def test_windows_process_command_reads_the_command_line(capture):
     assert "ProcessId=4242" in command[4]
 
 
+@pytest.mark.skipif(os.name != "posix", reason="the ps command is POSIX-only")
 def test_posix_process_command_identifies_the_running_process(capture):
     assert "python" in capture.process_command(os.getpid()).lower()
 
 
+@pytest.mark.skipif(os.name != "posix", reason="the ps command is POSIX-only")
 def test_an_unused_pid_is_reported_as_not_running(capture):
     assert capture.process_command(2**31 - 1) is None
+
+
+@pytest.mark.skipif(os.name != "nt", reason="PowerShell and taskkill are Windows-only")
+def test_windows_process_control_with_a_real_child(capture):
+    """Run the real PowerShell query and taskkill; the other tests mock them."""
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        command = capture.process_command(child.pid)
+        assert command and "python" in command.lower()
+        capture.terminate(child.pid)
+        child.wait(timeout=30)
+        for _ in range(20):
+            if capture.process_command(child.pid) is None:
+                break
+            time.sleep(0.25)
+        else:
+            raise AssertionError("a stopped process is still reported as running")
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait(timeout=30)
 
 
 def test_a_failed_inspection_refuses_to_signal(capture):

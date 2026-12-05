@@ -57,6 +57,17 @@ An earlier snapshot of the locked Home Assistant 2026.10.0 environment completed
 validation completed 180 tests in Linux CI; see the [release results](release-results.md). Earlier runs with Home Assistant
 2026.9.1 crashed during interpreter finalization on macOS; that outcome was not
 reproduced with the updated lock. Linux CI remains the required runtime target.
+
+The session-capture helper is a development tool that also runs on Windows, so
+[`tests/test_capture_platform.py`](../tests/test_capture_platform.py) loads
+`scripts/capture.py` with a stubbed `mimic` module and needs no proxy, capture
+tool or Home Assistant runtime. Linux CI runs it with the normal suite, and a
+separate `windows-latest` job runs it on Python 3.13 with the hash-locked pytest
+in [`.github/requirements-windows-tests.txt`](../.github/requirements-windows-tests.txt).
+On a real Windows host that job exercises the PowerShell command-line query and
+`taskkill` instead of their mocks. It covers the helper only: the integration
+itself is still validated on Linux, and Windows compatibility with Home
+Assistant is not claimed.
 Third-party `backoff` deprecation warnings about Python 3.16 remain visible; they
 do not affect the supported Python 3.14 test runtime.
 

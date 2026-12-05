@@ -312,6 +312,39 @@ class ReleasePipelineJobContract(unittest.TestCase):
                     f"the gate must block when {name} is {outcome}: {process.stdout}{process.stderr}",
                 )
 
+    def test_fuzz_expectation_follows_its_requirement(self):
+        required = self.passing_results()
+        required["fuzz"] = {"result": "success", "outputs": {}}
+        accepted = self.run_release_gate(required, fuzz_required=True)
+        self.assertEqual(
+            accepted.returncode,
+            0,
+            f"a required fuzz run must pass when it succeeded: {accepted.stdout}{accepted.stderr}",
+        )
+        for outcome in ("skipped", "failure"):
+            results = self.passing_results()
+            results["fuzz"]["result"] = outcome
+            process = self.run_release_gate(results, fuzz_required=True)
+            self.assertNotEqual(
+                process.returncode,
+                0,
+                f"the gate must block a {outcome} fuzz run it required: {process.stdout}{process.stderr}",
+            )
+        unrequested = self.run_release_gate(self.passing_results())
+        self.assertEqual(
+            unrequested.returncode,
+            0,
+            f"a skipped fuzz run must pass when it was not required: {unrequested.stdout}{unrequested.stderr}",
+        )
+        ran = self.passing_results()
+        ran["fuzz"] = {"result": "success", "outputs": {}}
+        process = self.run_release_gate(ran)
+        self.assertNotEqual(
+            process.returncode,
+            0,
+            f"the gate must not expect a fuzz run that was not required: {process.stdout}{process.stderr}",
+        )
+
     def test_version_required_excuses_only_the_build(self):
         skipped = self.passing_results()
         skipped["prepare"]["outputs"]["status"] = "version-required"

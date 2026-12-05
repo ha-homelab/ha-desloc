@@ -1,5 +1,5 @@
 {
-  "source_sha256": "9ee3361a0d556ca069e9060d8744ba7ec77dce73035e8af1c4af2d3edff0f062",
+  "source_sha256": "72a24d33021d9c4259fe1c1dc0f6c14e2ff932b8373b1cf27b142a8ab748a547",
   "messages": {
     "m001": "DESLOC Wiki · Kilitleriniz için daha iyi bir yuva",
     "m002": "İçeriğe geç",
@@ -248,6 +248,9 @@
     "m245": "Eşleşen rehber yok. “Giriş”, “PIN” veya “bilinmiyor” deneyin.",
     "m246": "Kopyalandı",
     "m247": "Seçildi — elle kopyalayın",
+    "m248": "Bir sahip, Windows 11 üzerinde entegrasyon 0.4.3 ve Home Assistant 2026.11.3 ile keşfi, kilitleme ve açmayı ve pil bildirimini doğruladı. Donanım yazılımı: <code>DES.AAN_F001.A03_20261016</code>. PIN oluşturma ve Wi-Fi sinyali denenmedi.",
+    "m249": "V150 Plus bildirimini okuyun ↗",
+    "m250": "Yakalama aracı Windows 11'de de çalışır. PowerShell'de <code>.venv\\Scripts\\python.exe</code> yolunu <code>.venv/bin/python</code> yerine çağırın; araç <code>mitmweb</code> ve <code>mimic</code> dosyalarını aynı sanal ortamda bulur.",
     "a001": "DESLOC proje wikisi. Home Assistant entegrasyonunu ve kilit kartını kurun, hesabınızı bağlayın, kompakt bir pano oluşturun ve kilidinizin bildirilen durumunu anlayın.",
     "a002": "DESLOC · Kilitleriniz için daha iyi bir yuva",
     "a003": "Home Assistant'ta DESLOC için bağımsız rehber. Kurulum, panolar, uyumluluk ve pratik sorun giderme.",

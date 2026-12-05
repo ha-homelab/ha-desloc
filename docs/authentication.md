@@ -46,6 +46,33 @@ dashboard listens on loopback only, port 18081.
 Only the three observed DESLOC HTTPS hosts are decrypted. Other HTTPS traffic
 passes through. Exported traffic is restricted to DESLOC domains.
 
+### Windows
+
+The helper scripts support Windows as well as macOS and Linux. In PowerShell,
+from the cloned repository, use the Windows virtualenv paths:
+
+```powershell
+git clone https://github.com/ha-homelab/ha-desloc.git
+cd ha-desloc
+py -3.13 -m venv .venv
+git clone https://github.com/littledivy/mimic.git tools/mimic
+git -C tools/mimic checkout 8cf998ac0b365806d8e522d34107cc504ecaa345
+.venv\Scripts\python.exe -m pip install -e "./tools/mimic[capture]"
+.venv\Scripts\python.exe scripts\capture.py start
+```
+
+With `uv`, run `uv venv --python 3.13 .venv`, then
+`uv pip install --python .venv\Scripts\python.exe -e "./tools/mimic[capture]"`.
+Use `.venv\Scripts\python.exe scripts\capture.py export|stop` and
+`.venv\Scripts\python.exe scripts\probe_devices.py` in place of the
+`.venv/bin/python` commands in this guide.
+
+Allow Python through Windows Defender Firewall when prompted: port 8080 accepts
+the phone's proxy traffic on the LAN, while the dashboard stays on loopback port
+18081. Point the Android or iOS phone's Wi-Fi proxy at the printed address and
+port; installing and trusting the mitmproxy CA works the same way on both.
+`.private\` remains local and must not be published.
+
 ## Prepare the iPhone
 
 1. Wi-Fi settings → your network → Configure Proxy → Manual: use the printed

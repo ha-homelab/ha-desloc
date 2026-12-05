@@ -1,5 +1,5 @@
 {
-  "source_sha256": "9ee3361a0d556ca069e9060d8744ba7ec77dce73035e8af1c4af2d3edff0f062",
+  "source_sha256": "72a24d33021d9c4259fe1c1dc0f6c14e2ff932b8373b1cf27b142a8ab748a547",
   "messages": {
     "m001": "DESLOC Wiki · 鍵を、もっと使いやすい場所へ",
     "m002": "本文へ移動",
@@ -248,6 +248,9 @@
     "m245": "一致するガイドはありません。「ログイン」「PIN」「不明」などを試してください。",
     "m246": "コピーしました",
     "m247": "選択済み — 手動でコピーしてください",
+    "m248": "あるオーナーが、Windows 11 上の Home Assistant 2026.11.3 と統合 0.4.3 で、検出、施錠・解錠、バッテリー報告を確認しました。ファームウェア：<code>DES.AAN_F001.A03_20261016</code>。PIN の作成と Wi-Fi 信号は未検証です。",
+    "m249": "V150 Plus のレポートを読む ↗",
+    "m250": "キャプチャ用ヘルパーは Windows 11 でも動作します。PowerShell では <code>.venv\\Scripts\\python.exe</code> を <code>.venv/bin/python</code> の代わりに呼び出してください。<code>mitmweb</code> と <code>mimic</code> も同じ仮想環境から検出されます。",
     "a001": "DESLOC プロジェクトの wiki。Home Assistant 統合とロックカードをインストールし、アカウントを接続し、コンパクトなダッシュボードを作り、報告されたロック状態を理解します。",
     "a002": "DESLOC · 鍵を、もっと使いやすい場所へ",
     "a003": "Home Assistant で DESLOC を使うための独立したガイド。インストール、ダッシュボード、互換性、実践的なトラブルシューティング。",

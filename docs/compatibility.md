@@ -85,6 +85,28 @@ K140 Plus retains `model_validation: experimental` pending physical maintainer
 validation. Shared-account permissions and session behavior can vary; these
 reports do not guarantee the same result for every account or region.
 
+## V150 Plus — community-reported working
+
+On **December 4, 2026**, **MMullery** filed a
+[V150 Plus report](https://github.com/ha-homelab/ha-desloc/issues/159). Discovery,
+battery/status reporting, and lock and unlock from Home Assistant worked with
+firmware **`DES.AAN_F001.A03_20261016`**, integration **0.4.3**, and HA Core
+**2026.11.3** on HA OS. The owner captured the session from an Android phone on
+**Windows 11** with Python 3.12.10.
+
+**PIN creation and Wi-Fi signal were not tested**, and the report does not cover
+other accounts, regions, or multiple discovery pages. It is one owner's report,
+not maintainer validation.
+
+The report also exposed two helper-script issues on Windows, both fixed: the
+capture helper resolves the virtualenv console scripts (`mitmweb.exe` and
+`mimic.exe` under `.venv\Scripts`) instead of POSIX-only `.venv/bin` paths, and
+`capture.py stop` identifies and terminates the proxy without the Unix `ps`
+command. See [session capture on Windows](authentication.md#windows).
+
+V150 Plus retains `model_validation: experimental` pending physical maintainer
+validation.
+
 ## Other models
 
 Other account-returned DESLOC models are added for community testing. Discovery

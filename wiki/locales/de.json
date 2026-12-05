@@ -1,5 +1,5 @@
 {
-  "source_sha256": "9ee3361a0d556ca069e9060d8744ba7ec77dce73035e8af1c4af2d3edff0f062",
+  "source_sha256": "72a24d33021d9c4259fe1c1dc0f6c14e2ff932b8373b1cf27b142a8ab748a547",
   "messages": {
     "m001": "DESLOC-Wiki · Ein besseres Zuhause für deine Schlösser",
     "m002": "Zum Inhalt springen",
@@ -248,6 +248,9 @@
     "m245": "Kein passender Leitfaden. Versuche „Anmeldung“, „PIN“ oder „unbekannt“.",
     "m246": "Kopiert",
     "m247": "Ausgewählt — manuell kopieren",
+    "m248": "Ein Besitzer bestätigte Erkennung, Ver- und Entriegeln sowie Batteriewerte auf Home Assistant 2026.11.3 mit Integration 0.4.3 unter Windows 11. Firmware: <code>DES.AAN_F001.A03_20261016</code>. PIN-Erstellung und WLAN-Signal wurden nicht getestet.",
+    "m249": "Den Bericht zur V150 Plus lesen ↗",
+    "m250": "Das Aufzeichnungswerkzeug läuft auch unter Windows 11. Rufe in PowerShell <code>.venv\\Scripts\\python.exe</code> statt <code>.venv/bin/python</code> auf; es findet <code>mitmweb</code> und <code>mimic</code> in derselben virtuellen Umgebung.",
     "a001": "Das DESLOC-Projektwiki. Installiere die Home-Assistant-Integration und Schlosskarte, verbinde dein Konto, gestalte ein kompaktes Dashboard und verstehe den gemeldeten Schlosszustand.",
     "a002": "DESLOC · Ein besseres Zuhause für deine Schlösser",
     "a003": "Ein unabhängiger Leitfaden zu DESLOC in Home Assistant. Installation, Dashboards, Kompatibilität und praktische Fehlerbehebung.",

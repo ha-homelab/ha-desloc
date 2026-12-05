@@ -1,5 +1,5 @@
 {
-  "source_sha256": "9ee3361a0d556ca069e9060d8744ba7ec77dce73035e8af1c4af2d3edff0f062",
+  "source_sha256": "72a24d33021d9c4259fe1c1dc0f6c14e2ff932b8373b1cf27b142a8ab748a547",
   "messages": {
     "m001": "DESLOC Wiki · Tempat yang lebih baik untuk kunci Anda",
     "m002": "Lewati ke konten",
@@ -248,6 +248,9 @@
     "m245": "Tidak ada panduan yang cocok. Coba “login”, “PIN”, atau “tidak diketahui”.",
     "m246": "Disalin",
     "m247": "Dipilih — salin secara manual",
+    "m248": "Seorang pemilik mengonfirmasi penemuan, kunci dan buka kunci, serta pelaporan baterai pada Home Assistant 2026.11.3 dengan integrasi 0.4.3 di Windows 11. Firmware: <code>DES.AAN_F001.A03_20261016</code>. Pembuatan PIN dan sinyal Wi-Fi tidak diuji.",
+    "m249": "Baca laporan V150 Plus ↗",
+    "m250": "Alat penangkap juga berjalan di Windows 11. Di PowerShell, panggil <code>.venv\\Scripts\\python.exe</code> alih-alih <code>.venv/bin/python</code>; alat ini menemukan <code>mitmweb</code> dan <code>mimic</code> di lingkungan virtual yang sama.",
     "a001": "Wiki proyek DESLOC. Instal integrasi Home Assistant dan kartu kunci, hubungkan akun, buat dasbor ringkas, dan pahami status kunci yang dilaporkan.",
     "a002": "DESLOC · Tempat yang lebih baik untuk kunci Anda",
     "a003": "Panduan independen DESLOC di Home Assistant. Instalasi, dasbor, kompatibilitas, dan pemecahan masalah praktis.",

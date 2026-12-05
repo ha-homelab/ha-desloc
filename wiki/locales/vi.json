@@ -1,5 +1,5 @@
 {
-  "source_sha256": "9ee3361a0d556ca069e9060d8744ba7ec77dce73035e8af1c4af2d3edff0f062",
+  "source_sha256": "72a24d33021d9c4259fe1c1dc0f6c14e2ff932b8373b1cf27b142a8ab748a547",
   "messages": {
     "m001": "DESLOC Wiki · Một nơi thuận tiện hơn cho khóa của bạn",
     "m002": "Chuyển đến nội dung",
@@ -248,6 +248,9 @@
     "m245": "Không có hướng dẫn phù hợp. Thử “đăng nhập”, “PIN” hoặc “không rõ”.",
     "m246": "Đã sao chép",
     "m247": "Đã chọn — hãy sao chép thủ công",
+    "m248": "Một chủ sở hữu đã xác nhận việc phát hiện thiết bị, khóa và mở khóa cùng báo cáo pin hoạt động trên Home Assistant 2026.11.3 với tích hợp 0.4.3 trên Windows 11. Phần mềm nhúng: <code>DES.AAN_F001.A03_20261016</code>. Việc tạo PIN và tín hiệu Wi-Fi chưa được kiểm tra.",
+    "m249": "Đọc báo cáo V150 Plus ↗",
+    "m250": "Công cụ hỗ trợ ghi phiên cũng chạy trên Windows 11. Trong PowerShell, hãy gọi <code>.venv\\Scripts\\python.exe</code> thay cho <code>.venv/bin/python</code>; công cụ tìm <code>mitmweb</code> và <code>mimic</code> trong cùng môi trường ảo.",
     "a001": "Wiki dự án DESLOC. Cài tích hợp Home Assistant và thẻ khóa, kết nối tài khoản, tạo bảng điều khiển thu gọn và hiểu trạng thái khóa được báo cáo.",
     "a002": "DESLOC · Một nơi thuận tiện hơn cho khóa của bạn",
     "a003": "Hướng dẫn độc lập về DESLOC trong Home Assistant. Cài đặt, bảng điều khiển, tương thích và khắc phục sự cố thực tế.",

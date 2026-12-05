@@ -140,16 +140,24 @@ class TestsJobContract(unittest.TestCase):
 
 
 class QualityGateJobContract(unittest.TestCase):
-    """Validation jobs must always fail the gate when they fail."""
+    """Every job the gate depends on must fail it when it fails."""
 
     @classmethod
     def setUpClass(cls):
         cls.source = QUALITY_GATE.read_text(encoding="utf-8")
         cls.jobs = yaml.safe_load(cls.source)["jobs"]
 
-    def check_jobs(self):
-        names = [name for name in self.jobs if name.startswith("check-")]
-        self.assertTrue(names, "quality-gate.yml must keep its check-* validation jobs")
+    def gate_jobs(self):
+        """Jobs whose results the gate depends on.
+
+        The generated contract in `scripts/workflow_contracts.py` already
+        requires the gate to need every other job, so this list is complete
+        whenever that contract passes.
+        """
+        names = list(self.jobs["gate"].get("needs", []))
+        self.assertTrue(names, "the CI gate must depend on its jobs")
+        for name in names:
+            self.assertIn(name, self.jobs, f"the gate needs {name}, which the workflow does not define")
         return names
 
     def test_quality_gate_stays_generated(self):
@@ -158,8 +166,8 @@ class QualityGateJobContract(unittest.TestCase):
             "quality-gate.yml must keep its generator marker; edit .release-policy.json and regenerate",
         )
 
-    def test_check_jobs_cannot_be_masked(self):
-        for name in self.check_jobs():
+    def test_gate_jobs_cannot_be_masked(self):
+        for name in self.gate_jobs():
             job = self.jobs[name]
             self.assertNotIn(
                 "continue-on-error", job, f"{name} must fail the gate; remove continue-on-error"
@@ -170,11 +178,6 @@ class QualityGateJobContract(unittest.TestCase):
                 (None, SCOPE_CONDITION),
                 f"{name} may only be skipped by the change-scope output; found if: {condition}",
             )
-
-    def test_gate_requires_every_check_job(self):
-        needs = set(self.jobs["gate"].get("needs", []))
-        missing = [name for name in self.check_jobs() if name not in needs]
-        self.assertEqual(missing, [], f"the CI gate must need every validation job; missing {missing}")
 
     def test_gate_cannot_ignore_results(self):
         gate = self.jobs["gate"]

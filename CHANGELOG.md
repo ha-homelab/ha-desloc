@@ -14,6 +14,7 @@
 - Document targeted security updates for manual dependency locks (#120).
 - Complete dependency update migration to Renovate (#119).
 - reconcile lost creation responses (#117).
+- run the session-capture helper's platform tests on a Windows runner, so its PowerShell query and `taskkill` paths are exercised on real Windows.
 
 ### Added
 

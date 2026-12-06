@@ -132,6 +132,50 @@ the full synthetic Linux test suite and required CI before merging. Remove the
 separate source-build setup only when it is no longer needed. Never force a
 Pillow version that conflicts with Home Assistant's package metadata.
 
+## Workflow contracts
+
+[`.github/workflow-tests/`](../.github/workflow-tests) holds `unittest` modules
+that the `CI configuration contracts` job runs together with the generated
+tooling. They cover what a green run would otherwise hide: a required job that
+no longer runs, a job or step whose `if` or `continue-on-error` turns a failure
+into a skip, a gate that stops collecting a result, and a build or publication
+that finishes without doing its work. The release gate's inline Python heredoc
+is executed against synthetic `needs` payloads instead of being pattern-matched,
+and validators are checked by relationship (gate dependencies, dependency
+closure) instead of a fixed job list, so adding one through
+`.release-policy.json` needs no test edit.
+
+[`scripts/workflow_contracts.py`](../scripts/workflow_contracts.py) is vendored
+from the release toolkit and keeps what the generator owns: the generator
+marker, action pins and the CodeQL release, callable-workflow timeouts, the
+`quality-gate.yml` graph, coverage uploaders and the fuzz pin. Change it in the
+toolkit and re-render; a local edit is overwritten by the next regeneration.
+
+Two expectations are explicit, and a policy change that affects them updates
+the contract in the same commit:
+
+- `EXPECTED_PUBLISHERS` in
+  [`test_ci_job_contracts.py`](../.github/workflow-tests/test_ci_job_contracts.py)
+  names each releasing job and its single command (`candidate` and `final`
+  publish, `stable` promotes). Renaming or dropping one, or swapping `publish`
+  for `promote`, fails the contract until this map is edited deliberately.
+- The inline `Release gate` heredoc is pinned by behaviour: `prepare`, `checks`
+  and `build` must succeed, `build` may be skipped only for a
+  `version-required` plan, and fuzz must be `success` exactly when
+  `FUZZ_REQUIRED` is set. A generator or policy change to those decisions edits
+  the script and the tests together.
+
+The pinned environment for both checks is
+[`.github/requirements-workflow-contracts.txt`](../.github/requirements-workflow-contracts.txt):
+
+```sh
+python3 -m unittest discover -s .github/workflow-tests -p 'test_*.py'
+python3 scripts/workflow_contracts.py
+```
+
+`uv run --no-project --with pyyaml` runs the same commands without installing
+into the project environment.
+
 ## Protocol research
 
 Follow [the capture guide](authentication.md), then use:

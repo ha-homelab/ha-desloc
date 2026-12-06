@@ -20,6 +20,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -61,6 +62,15 @@ FUZZ_REQUIREMENTS = frozenset(
     }
 )
 FUZZ_BUILDS = "needs.prepare.outputs.build == 'true'"
+# Publication is opt-in through one repository variable. A rename or a typo does
+# not fail anything by itself: the beta simply never appears, so the switch is
+# pinned end to end instead of being left to the settings page.
+PUBLICATION_SWITCH = "vars.RELEASE_CHANNELS_ENABLED"
+PUBLICATION_TERM = f"{PUBLICATION_SWITCH} == 'true'"
+PUBLICATION_ENV = "PUBLICATION_ENABLED"
+PUBLICATION_JOB = "candidate"
+PREPARE_COMMAND = "release_versioned.py prepare"
+DISABLED_MESSAGE = "Release channels are not enabled"
 
 
 def condition_terms(expression):
@@ -590,6 +600,122 @@ class ReleasePipelineJobContract(unittest.TestCase):
             label = step.get("name") or (step.get("run") or "")[:40]
             self.assertNotIn("continue-on-error", step, f"release gate step {index} ({label}) must fail the release")
             self.assertNotIn("if", step, f"release gate step {index} ({label}) must always run")
+
+
+class ReleasePublicationSwitchContract(unittest.TestCase):
+    """A push run may skip publication only through the named opt-in switch.
+
+    `release-pipeline.yml` reads `vars.RELEASE_CHANNELS_ENABLED` in two places:
+    the `prepare` step passes it to the planner as `PUBLICATION_ENABLED`, and the
+    `candidate` job requires it before publishing a beta. With the variable
+    missing, renamed or set to anything but `true`, a default-branch push still
+    builds and finishes green while publishing nothing, which is the documented
+    rollout state. These assertions keep that path exactly as narrow as it is:
+    one spelling, one reading job, and a planner that fails closed for every
+    manual channel instead of publishing while releases are paused.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.source = RELEASE_PIPELINE.read_text(encoding="utf-8")
+        cls.jobs = yaml.safe_load(cls.source)["jobs"]
+
+    def prepare_step(self):
+        """The step that freezes the release plan before any build runs."""
+        steps = [
+            step
+            for job in self.jobs.values()
+            for step in job.get("steps", [])
+            if PREPARE_COMMAND in (step.get("run") or "")
+        ]
+        self.assertEqual(
+            len(steps), 1, f"release-pipeline.yml must run `{PREPARE_COMMAND}` exactly once"
+        )
+        return steps[0]
+
+    def test_prepare_reads_the_switch_from_the_named_variable(self):
+        env = self.prepare_step().get("env") or {}
+        self.assertEqual(
+            env.get(PUBLICATION_ENV),
+            f"${{{{ {PUBLICATION_SWITCH} }}}}",
+            "the planner must read the opt-in switch from exactly "
+            f"vars.RELEASE_CHANNELS_ENABLED; found {env.get(PUBLICATION_ENV)!r}",
+        )
+
+    def test_only_the_candidate_job_consults_the_switch(self):
+        readers = sorted(
+            name for name, job in self.jobs.items() if PUBLICATION_SWITCH in str(job.get("if"))
+        )
+        self.assertEqual(
+            readers,
+            [PUBLICATION_JOB],
+            f"only {PUBLICATION_JOB} may decide publication from the switch; found {readers}",
+        )
+        for name, job in self.jobs.items():
+            for index, step in enumerate(job.get("steps", [])):
+                self.assertNotIn(
+                    PUBLICATION_SWITCH,
+                    str(step.get("if")),
+                    f"{name} step {index} must not skip itself through the publication switch",
+                )
+
+    def test_candidate_requires_the_switch_as_its_own_term(self):
+        self.assertIn(PUBLICATION_JOB, self.jobs, "release-pipeline.yml must keep its beta publisher")
+        condition = self.jobs[PUBLICATION_JOB].get("if")
+        self.assertIsInstance(condition, str, f"{PUBLICATION_JOB} must state when it publishes")
+        self.assertIn(
+            PUBLICATION_TERM,
+            condition_terms(condition),
+            f"{PUBLICATION_JOB} must keep `{PUBLICATION_TERM}` as its own condition term: "
+            "dropping it publishes while releases are paused, and renaming it stops betas "
+            f"without a failure; found {condition}",
+        )
+
+    def test_the_switch_keeps_one_spelling(self):
+        tokens = set(re.findall(r"RELEASE_CHANNELS?[A-Z_]*", self.source))
+        self.assertEqual(
+            tokens,
+            {"RELEASE_CHANNELS_ENABLED"},
+            "release-pipeline.yml must name the publication switch exactly "
+            f"RELEASE_CHANNELS_ENABLED, so a near miss cannot silently disable betas; found {tokens}",
+        )
+
+    def run_planner(self, event, channel, switch):
+        with tempfile.TemporaryDirectory(prefix="release-switch-") as directory:
+            event_file = Path(directory) / "event.json"
+            event_file.write_text(json.dumps({"inputs": {"channel": channel}}), encoding="utf-8")
+            environment = {key: value for key, value in os.environ.items() if key != PUBLICATION_ENV}
+            environment.update(
+                GITHUB_EVENT_NAME=event,
+                GITHUB_EVENT_PATH=str(event_file),
+                GH_TOKEN="contract-token",
+            )
+            if switch is not None:
+                environment[PUBLICATION_ENV] = switch
+            return subprocess.run(
+                [sys.executable, "scripts/release_versioned.py", "prepare", "--repo", "ha-homelab/ha-desloc"],
+                cwd=ROOT,
+                env=environment,
+                capture_output=True,
+                text=True,
+            )
+
+    def test_manual_channels_fail_closed_without_the_switch(self):
+        for channel in ("beta", "rc", "stable"):
+            for switch in (None, "false", "TRUE", "1", "yes"):
+                process = self.run_planner("workflow_dispatch", channel, switch)
+                self.assertNotEqual(
+                    process.returncode,
+                    0,
+                    f"a manual {channel} request must fail while the switch is "
+                    f"{switch!r} instead of publishing anyway: {process.stdout}{process.stderr}",
+                )
+                self.assertIn(
+                    DISABLED_MESSAGE,
+                    process.stdout + process.stderr,
+                    f"a manual {channel} request must name the disabled switch: "
+                    f"{process.stdout}{process.stderr}",
+                )
 
 
 class ReleaseBuildStepContract(unittest.TestCase):

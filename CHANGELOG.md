@@ -19,7 +19,7 @@ No changes to authentication, transport or command handling. Keep credentials,
 diagnostics and configuration backups out of `www`; the optional
 `/local/desloc/icon.png` path continues to serve only the public project icon.
 
-## [0.4.4] - Unreleased
+## [0.4.4] - 2026-12-06
 
 ### Changed
 

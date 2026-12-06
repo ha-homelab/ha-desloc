@@ -107,18 +107,12 @@ alert = world["alerts"].get(number) if number else None
 
 if method == "PATCH" and path == alerts_prefix + number:
     if not world.get("patch_ignored"):
-        alert["state"] = (payload or {}).get("state", alert["state"])
+        if world.get("patch_lands_fixed"):
+            alert["state"] = "fixed"
+        else:
+            alert["state"] = (payload or {}).get("state", alert["state"])
     save()
     print(json.dumps(alert))
-    sys.exit(0)
-if method == "POST" and path == alerts_prefix + number + "/comments":
-    if world.get("comment_fails"):
-        fail("comment rejected")
-    world.setdefault("comments", []).append(
-        {"number": number, "body": (payload or {}).get("body")}
-    )
-    save()
-    print(json.dumps({"id": 1}))
     sys.exit(0)
 if method != "GET":
     fail("unexpected " + method + " " + path)
@@ -291,7 +285,7 @@ class ScorecardAlertDecisionContract(unittest.TestCase):
         world.update(overrides)
         return world
 
-    def run_script(self, world, alert_numbers=DEFAULT_ALERT_NUMBERS):
+    def run_script(self, world, alert_numbers=DEFAULT_ALERT_NUMBERS, summary=None):
         with tempfile.TemporaryDirectory(prefix="scorecard-alert-") as directory:
             root = Path(directory)
             binary = root / "bin"
@@ -308,6 +302,8 @@ class ScorecardAlertDecisionContract(unittest.TestCase):
                 "GH_TOKEN": "contract-token",
                 "FAKE_GH_WORLD": str(world_file),
             }
+            if summary is not None:
+                environment["GITHUB_STEP_SUMMARY"] = str(summary)
             process = subprocess.run(
                 [sys.executable, "-c", self.script],
                 env=environment,
@@ -319,9 +315,6 @@ class ScorecardAlertDecisionContract(unittest.TestCase):
     def patches(self, world):
         return [call for call in world["calls"] if call.get("method") == "PATCH"]
 
-    def comments(self, world):
-        return world.get("comments") or []
-
     def state(self, world, number):
         return world["alerts"][str(number)]["state"]
 
@@ -331,7 +324,10 @@ class ScorecardAlertDecisionContract(unittest.TestCase):
         self.assertEqual(self.patches(world), [], message)
 
     def test_reopens_each_dismissed_alert_once_its_finding_is_gone(self):
-        process, world = self.run_script(self.world())
+        with tempfile.TemporaryDirectory(prefix="scorecard-summary-") as directory:
+            summary = Path(directory) / "summary.md"
+            process, world = self.run_script(self.world(), summary=summary)
+            written = summary.read_text(encoding="utf-8") if summary.exists() else ""
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
         self.assertEqual(self.state(world, 1), "open", process.stdout)
         self.assertEqual(self.state(world, 7), "open", process.stdout)
@@ -340,14 +336,11 @@ class ScorecardAlertDecisionContract(unittest.TestCase):
             [{"state": "open"}, {"state": "open"}],
             "the only allowed mutation is reopening each alert",
         )
-        bodies = [comment["body"] for comment in self.comments(world)]
-        self.assertEqual(len(bodies), 2, "each reopen must leave a reason")
-        self.assertIn("Branch-Protection", bodies[0])
-        self.assertIn("Code-Review", bodies[1])
-        for body in bodies:
-            self.assertIn(f"run {RUN_ID}", body)
-        self.assertIn("Reopened alert #1", process.stdout)
-        self.assertIn("Reopened alert #7", process.stdout)
+        self.assertIn("Reopened alert #1 (Branch-Protection)", process.stdout)
+        self.assertIn("Reopened alert #7 (Code-Review)", process.stdout)
+        self.assertIn(f"run {RUN_ID}", written)
+        self.assertIn("Branch-Protection", written)
+        self.assertIn("Code-Review", written)
 
     def test_a_remaining_branch_protection_finding_keeps_only_that_alert_dismissed(self):
         sarif = self.results("BranchProtectionID")
@@ -361,11 +354,6 @@ class ScorecardAlertDecisionContract(unittest.TestCase):
             [call["path"].rsplit("/", 1)[-1] for call in self.patches(world)],
             ["7"],
             "only the cleared alert may be patched",
-        )
-        self.assertEqual(
-            [comment["number"] for comment in self.comments(world)],
-            ["7"],
-            "a dismissed alert must not get a reopen comment",
         )
         self.assertIn("Branch-Protection", process.stdout)
         self.assertIn("Alert #1 stays dismissed.", process.stdout)
@@ -391,7 +379,6 @@ class ScorecardAlertDecisionContract(unittest.TestCase):
             ["1"],
             "an open alert must not be patched again",
         )
-        self.assertEqual([comment["number"] for comment in self.comments(world)], ["1"])
         self.assertIn("not dismissed", process.stdout)
 
     def test_a_fixed_alert_is_not_reopened(self):
@@ -442,20 +429,33 @@ class ScorecardAlertDecisionContract(unittest.TestCase):
         self.assertNotEqual(process.returncode, 0, "a failed download must surface, not reopen")
         self.assert_both_stay_dismissed(world, "a failed download proves nothing about the findings")
 
-    def test_a_failing_comment_does_not_undo_a_reopen(self):
-        process, world = self.run_script(self.world(comment_fails=True))
-        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
-        self.assertEqual(self.state(world, 1), "open", "the alert stays reopened")
-        self.assertEqual(self.state(world, 7), "open", "the alert stays reopened")
-        self.assertIn("Warning", process.stdout)
-
     def test_a_reopen_that_does_not_take_effect_fails_the_job(self):
         process, world = self.run_script(self.world(patch_ignored=True))
         self.assertNotEqual(
             process.returncode, 0, "a patch that left the alert dismissed must surface"
         )
         self.assertEqual(self.state(world, 1), "dismissed")
-        self.assertIn("did not reopen", process.stderr)
+        self.assertIn("stayed 'dismissed'", process.stderr)
+
+    def test_an_alert_the_latest_analysis_already_fixed_counts_as_reopened(self):
+        process, world = self.run_script(self.world(patch_lands_fixed=True))
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        self.assertEqual(
+            self.state(world, 1),
+            "fixed",
+            "a reopened alert with no instance in the latest analysis lands on fixed",
+        )
+        self.assertEqual(self.state(world, 7), "fixed")
+        self.assertIn("Reopened alert #1 (Branch-Protection)", process.stdout)
+
+    def test_the_job_never_posts_alert_comments(self):
+        process, world = self.run_script(self.world())
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        self.assertEqual(
+            [call for call in world["calls"] if call.get("method") == "POST"],
+            [],
+            "code scanning has no alert-comment endpoint; a POST would 404",
+        )
 
     def test_reopening_is_idempotent_across_runs(self):
         first, world = self.run_script(self.world())
@@ -465,7 +465,6 @@ class ScorecardAlertDecisionContract(unittest.TestCase):
         self.assertEqual(
             len(self.patches(world)), 2, "a second schedule run must not patch any alert again"
         )
-        self.assertEqual(len(self.comments(world)), 2, "the reasons must not be duplicated")
         self.assertIn("not dismissed", second.stdout)
 
     def test_a_malformed_alert_list_fails_before_any_call(self):

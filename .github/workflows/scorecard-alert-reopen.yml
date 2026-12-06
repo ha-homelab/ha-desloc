@@ -71,6 +71,7 @@ jobs:
           }
           REPO = os.environ["REPO"]
           ALERT_NUMBERS = os.environ.get("ALERT_NUMBERS", "").strip()
+          SUMMARY = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
 
 
           def gh(*args, stdin=None, required=True):
@@ -215,32 +216,23 @@ jobs:
                   continue
 
               api(alert_api(number), method="PATCH", payload={"state": "open"})
-              gh(
-                  "api",
-                  "-X",
-                  "POST",
-                  f"{alert_api(number)}/comments",
-                  "--input",
-                  "-",
-                  stdin=json.dumps(
-                      {
-                          "body": (
-                              f"{label} no longer appears in scorecard run {run['id']} "
-                              f"({head[:7]}); reopening so a future regression raises "
-                              "this alert again."
-                          )
-                      }
-                  ),
-                  required=False,
-              )
+              # A reopened alert whose finding is already absent from the latest
+              # analysis lands on `fixed` instead of `open`. Both clear the
+              # dismissal, and a later occurrence reopens the fixed alert.
               state = json.loads(api(alert_api(number))).get("state")
-              if state != "open":
-                  raise SystemExit(f"Alert #{number} did not reopen; state is {state!r}")
+              if state not in ("open", "fixed"):
+                  raise SystemExit(
+                      f"Alert #{number} stayed {state!r}; the dismissal is still in place"
+                  )
               reopened.append(number)
-              print(
-                  f"Reopened alert #{number}: scorecard run {run['id']} "
-                  f"has no {label} finding."
+              line = (
+                  f"Reopened alert #{number} ({label}): scorecard run {run['id']} "
+                  f"has no {label} finding, so the dismissal no longer hides it."
               )
+              print(line)
+              if SUMMARY:
+                  with open(SUMMARY, "a", encoding="utf-8") as summary_file:
+                      summary_file.write(f"- {line}\n")
 
           if not reopened:
               print("No managed alert qualifies to reopen.")

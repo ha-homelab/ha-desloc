@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Reopen the dismissed Scorecard Code-Review alert from a schedule once the
+  finding clears, so a future unreviewed changeset raises it again.
 - Raise the committed base version to 0.5.0 so the release pipeline can publish
   betas again after stable 0.4.4 took that version.
 

@@ -166,6 +166,15 @@ the contract in the same commit:
   the fuzz job's `if`, so the gate cannot require less than the job enforces.
   A generator or policy change to those decisions edits the script, the
   expression and the tests together.
+- The publication switch is pinned end to end. `prepare` must read
+  `vars.RELEASE_CHANNELS_ENABLED` into `PUBLICATION_ENABLED`, only `candidate`
+  may consult the variable, and it must keep `== 'true'` as its own condition
+  term. The planner is then run for every manual channel with the switch
+  missing, `false`, `TRUE`, `1` and `yes`, and each must fail with
+  `Release channels are not enabled`. A default-branch push with the switch off
+  still builds and finishes green without publishing, which is the documented
+  rollout state; what the contract rules out is that state arriving through a
+  typo, a rename, an inverted comparison or a removed condition.
 - The inline `CI gate` heredoc in `quality-gate.yml` is executed the same way:
   every job it needs must be `success`, only the documentation-only scope may
   skip the jobs whose `if` reads that scope, and that reason must be exactly

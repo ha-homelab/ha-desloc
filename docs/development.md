@@ -151,7 +151,7 @@ marker, action pins and the CodeQL release, callable-workflow timeouts, the
 `quality-gate.yml` graph, coverage uploaders and the fuzz pin. Change it in the
 toolkit and re-render; a local edit is overwritten by the next regeneration.
 
-Two expectations are explicit, and a policy change that affects them updates
+Some expectations are explicit, and a policy change that affects them updates
 the contract in the same commit:
 
 - `EXPECTED_PUBLISHERS` in
@@ -162,8 +162,15 @@ the contract in the same commit:
 - The inline `Release gate` heredoc is pinned by behaviour: `prepare`, `checks`
   and `build` must succeed, `build` may be skipped only for a
   `version-required` plan, and fuzz must be `success` exactly when
-  `FUZZ_REQUIRED` is set. A generator or policy change to those decisions edits
-  the script and the tests together.
+  `FUZZ_REQUIRED` is set. `FUZZ_REQUIRED` is itself compared term by term with
+  the fuzz job's `if`, so the gate cannot require less than the job enforces.
+  A generator or policy change to those decisions edits the script, the
+  expression and the tests together.
+- The inline `CI gate` heredoc in `quality-gate.yml` is executed the same way:
+  every job it needs must be `success`, only the documentation-only scope may
+  skip the jobs whose `if` reads that scope, and that reason must be exactly
+  `documentation-only` with a successful scope job. Its job inventory is taken
+  from the gate's own `needs`, so a new job needs no test edit.
 
 The pinned environment for both checks is
 [`.github/requirements-workflow-contracts.txt`](../.github/requirements-workflow-contracts.txt):

@@ -49,6 +49,26 @@ JOB = "windows-capture"
 TESTS_JOB = "tests"
 TARGET = "tests/test_capture_platform.py"
 MASKING_KEYS = ("if", "continue-on-error")
+DOCUMENTATION_ONLY = "documentation-only"
+# Fuzz is required exactly for an rc dispatch of the default branch of a public
+# repository; anything else may leave the fuzz job skipped.
+FUZZ_REQUIREMENTS = frozenset(
+    {
+        "github.event.repository.private == false",
+        "github.event_name == 'workflow_dispatch'",
+        "github.event.inputs.channel == 'rc'",
+        "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
+    }
+)
+FUZZ_BUILDS = "needs.prepare.outputs.build == 'true'"
+
+
+def condition_terms(expression):
+    """The `&&` terms of a workflow expression, normalised for comparison."""
+    text = re.sub(r"\s+", " ", str(expression).strip())
+    if text.startswith("${{") and text.endswith("}}"):
+        text = text[3:-2].strip()
+    return frozenset(term.strip() for term in text.split("&&"))
 
 
 class WindowsCaptureJobContract(unittest.TestCase):
@@ -206,6 +226,111 @@ class QualityGateJobContract(unittest.TestCase):
             )
             self.assertNotIn("if", step, f"gate step {index} ({label}) must always run")
 
+    def gate_script(self):
+        """The inline Python the gate uses to judge every collected result."""
+        for step in self.jobs["gate"].get("steps", []):
+            match = GATE_SCRIPT.search(step.get("run") or "")
+            if match:
+                return match.group("script")
+        self.fail("the CI gate must keep its inline result check")
+
+    def run_quality_gate(self, results):
+        return subprocess.run(
+            [sys.executable, "-c", self.gate_script()],
+            env=dict(os.environ, RESULTS=json.dumps(results)),
+            capture_output=True,
+            text=True,
+        )
+
+    def assert_accepts(self, results, message):
+        process = self.run_quality_gate(results)
+        self.assertEqual(process.returncode, 0, f"{message}: {process.stdout}{process.stderr}")
+
+    def assert_blocks(self, results, message):
+        process = self.run_quality_gate(results)
+        self.assertNotEqual(process.returncode, 0, f"{message}: {process.stdout}{process.stderr}")
+
+    def successful_results(self):
+        """A passing run, as the gate sees every job it needs."""
+        results = {name: {"result": "success", "outputs": {}} for name in self.gate_jobs()}
+        results["scope"]["outputs"] = {"run": "true", "reason": "non-documentation-change"}
+        return results
+
+    def documentation_only_results(self):
+        """A documentation-only run, as the scope condition leaves it."""
+        scoped = [name for name in self.gate_jobs() if self.jobs[name].get("if") == SCOPE_CONDITION]
+        self.assertTrue(scoped, "a documentation-only change must skip some job")
+        self.assertLess(len(scoped), len(self.gate_jobs()), "a documentation-only change must still run a job")
+        results = self.successful_results()
+        results["scope"]["outputs"] = {"run": "false", "reason": DOCUMENTATION_ONLY}
+        for name in scoped:
+            results[name]["result"] = "skipped"
+        return results, scoped
+
+    def test_gate_accepts_a_fully_successful_run(self):
+        self.assert_accepts(self.successful_results(), "the gate must accept a passing run")
+
+    def test_gate_blocks_every_failed_or_skipped_job(self):
+        for name in self.gate_jobs():
+            for outcome in ("failure", "skipped"):
+                results = self.successful_results()
+                results[name]["result"] = outcome
+                self.assert_blocks(results, f"the gate must block when {name} is {outcome}")
+
+    def test_gate_blocks_an_unexpected_job_inventory(self):
+        for name in self.gate_jobs():
+            results = self.successful_results()
+            del results[name]
+            self.assert_blocks(results, f"the gate must block when {name} is missing from needs")
+        extra = self.successful_results()
+        extra["check-9"] = {"result": "success", "outputs": {}}
+        self.assert_blocks(extra, "the gate must block a job it did not expect")
+
+    def test_gate_accepts_a_proven_documentation_only_run(self):
+        results, _ = self.documentation_only_results()
+        self.assert_accepts(
+            results,
+            "a documentation-only change may skip only the jobs the scope condition skips",
+        )
+
+    def test_gate_blocks_an_unproven_documentation_only_run(self):
+        for reason in (None, "non-documentation-change", "forced"):
+            results, _ = self.documentation_only_results()
+            if reason is None:
+                del results["scope"]["outputs"]["reason"]
+            else:
+                results["scope"]["outputs"]["reason"] = reason
+            self.assert_blocks(results, f"the gate must block a skipped run it cannot prove; reason={reason!r}")
+        for outcome in ("failure", "skipped"):
+            results, _ = self.documentation_only_results()
+            results["scope"]["result"] = outcome
+            self.assert_blocks(results, f"the gate must block when the scope job is {outcome}")
+        for run in (None, "", "yes", "True"):
+            results, _ = self.documentation_only_results()
+            if run is None:
+                del results["scope"]["outputs"]["run"]
+            else:
+                results["scope"]["outputs"]["run"] = run
+            self.assert_blocks(results, f"the gate must block an unknown scope decision; run={run!r}")
+
+    def test_documentation_only_must_match_what_actually_ran(self):
+        results, scoped = self.documentation_only_results()
+        skipped_by_design = set(scoped)
+        for name in scoped:
+            ran = self.documentation_only_results()[0]
+            ran[name]["result"] = "success"
+            self.assert_blocks(
+                ran, f"a documentation-only run must not accept {name} as executed"
+            )
+        for name in sorted(set(self.gate_jobs()) - skipped_by_design):
+            for outcome in ("skipped", "failure"):
+                broken = self.documentation_only_results()[0]
+                broken[name]["result"] = outcome
+                self.assert_blocks(
+                    broken, f"a documentation-only run must still require {name} to succeed, not {outcome}"
+                )
+        self.assert_accepts(results, "the unmodified documentation-only run must stay accepted")
+
 
 class ReleasePipelineJobContract(unittest.TestCase):
     """Publication must not survive a failed release validation."""
@@ -297,13 +422,38 @@ class ReleasePipelineJobContract(unittest.TestCase):
                 f"{name} bypasses the default needs check but requires no successful result: {condition}",
             )
 
+    def gate_step(self):
+        """The release gate step that judges every collected result."""
+        for step in self.jobs["gate"].get("steps", []):
+            if GATE_SCRIPT.search(step.get("run") or ""):
+                return step
+        self.fail("the release gate must keep its inline result check")
+
     def gate_script(self):
         """The inline Python the release gate uses to judge every result."""
-        for step in self.jobs["gate"].get("steps", []):
-            match = GATE_SCRIPT.search(step.get("run") or "")
-            if match:
-                return match.group("script")
-        self.fail("the release gate must keep its inline result check")
+        return GATE_SCRIPT.search(self.gate_step().get("run") or "").group("script")
+
+    def test_fuzz_requirement_matches_the_fuzz_job_condition(self):
+        """The gate must require fuzz exactly when the fuzz job runs."""
+        required = self.gate_step().get("env") or {}
+        self.assertIn(
+            "FUZZ_REQUIRED",
+            required,
+            "the release gate must read FUZZ_REQUIRED from its step environment",
+        )
+        self.assertEqual(
+            condition_terms(required["FUZZ_REQUIRED"]),
+            FUZZ_REQUIREMENTS,
+            "the release gate must require fuzz only for an rc dispatch of the default branch "
+            f"of a public repository; found {required['FUZZ_REQUIRED']}",
+        )
+        self.assertIn("fuzz", self.jobs, "release-pipeline.yml must keep its fuzz job")
+        self.assertEqual(
+            condition_terms(self.jobs["fuzz"].get("if")),
+            FUZZ_REQUIREMENTS | {FUZZ_BUILDS},
+            "the fuzz job and the release gate must agree on when fuzz is required; "
+            f"found if: {self.jobs['fuzz'].get('if')}",
+        )
 
     def run_release_gate(self, results, *, fuzz_required=False):
         environment = dict(

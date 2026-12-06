@@ -146,7 +146,7 @@ elif path.startswith(prefix + "/commits/"):
 elif path == alerts_prefix + number:
     print(json.dumps(alert))
 elif path.startswith(analyses_prefix + "?"):
-    print(json.dumps({"analyses": world.get("codeql_analyses", [])}))
+    print(json.dumps(world.get("codeql_analyses", [])))
 elif path.startswith(analyses_prefix + "/"):
     analysis_id = path.rsplit("/", 1)[-1]
     if world.get("codeql_fetch_fails") == analysis_id:
@@ -442,7 +442,7 @@ class AlertDecisionContract(unittest.TestCase):
             "one reported finding keeps every alert that shares its rule dismissed",
         )
         self.assertEqual(
-            process.stdout.count("still reports Token-Permissions"),
+            process.stdout.count("Token-Permissions is still reported by"),
             1,
             "the shared finding is reported once, not once per alert",
         )

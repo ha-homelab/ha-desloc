@@ -1,24 +1,27 @@
 name: Scorecard alert upkeep
 
-# Alert #7 (Scorecard/CodeReviewID) was dismissed as a one-off: a direct owner
-# push was not reviewed retrospectively and cannot be. Scorecard only inspects
-# the last 30 commits, so the finding disappears by itself once that push leaves
-# the window. This schedule reopens the alert at that point, so a future
-# unreviewed changeset raises it again instead of staying hidden behind the
-# dismissal.
+# Alerts #1 (BranchProtectionID) and #7 (CodeReviewID) were dismissed as
+# one-offs: branch protection cannot be maximal on a repository without paid
+# branch-protection features, and a direct owner push was not reviewed
+# retrospectively and cannot be. Scorecard only inspects the last 30 commits and
+# the live ruleset, so either finding disappears by itself once that state
+# clears. This schedule reopens each alert at that point, so a future
+# unreviewed changeset or a weakened ruleset raises it again instead of staying
+# hidden behind the dismissal.
 #
-# The job is idempotent and fail-closed: it acts only while the alert is
+# The job is idempotent and fail-closed: it acts only while an alert is
 # dismissed, only when the latest successful Scorecard run analyzed the current
-# default-branch head, and only when that run's SARIF no longer contains
-# Code-Review. A missing, expired or unusable report never counts as clean.
+# default-branch head, and only when that run's SARIF no longer contains the
+# rule behind that alert. A missing, expired or unusable report never counts as
+# clean, and an alert without a known rule is never judged.
 
 on:
   schedule:
     - cron: '19 * * * *'
   workflow_dispatch:
     inputs:
-      alert-number:
-        description: Code-scanning alert to reopen
+      alert-numbers:
+        description: Comma-separated code-scanning alerts to check (managed ids 1 and 7)
         required: false
         type: string
 
@@ -30,7 +33,7 @@ concurrency:
 
 jobs:
   reopen:
-    name: Reopen the Code-Review alert when its finding is gone
+    name: Reopen dismissed Scorecard alerts whose findings are gone
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -43,11 +46,11 @@ jobs:
         with:
           egress-policy: audit
 
-      - name: Reopen only after a clean Scorecard analysis
+      - name: Reopen only the alerts a clean Scorecard analysis no longer reports
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          ALERT_NUMBER: ${{ inputs.alert-number || '7' }}
+          ALERT_NUMBERS: ${{ inputs.alert-numbers || '1,7' }}
         run: |
           python3 - <<'PY'
           import json
@@ -59,8 +62,15 @@ jobs:
 
           SCORECARD_WORKFLOW = "scorecards.yml"
           SARIF_ARTIFACT = "SARIF file"
+          # Dismissed alerts this schedule owns: alert id -> (SARIF rule, label).
+          # Adding an alert here is what allows the job to judge it; an id that
+          # is not listed is rejected rather than guessed at.
+          MANAGED_ALERTS = {
+              "1": ("BranchProtectionID", "Branch-Protection"),
+              "7": ("CodeReviewID", "Code-Review"),
+          }
           REPO = os.environ["REPO"]
-          ALERT_NUMBER = os.environ.get("ALERT_NUMBER", "").strip()
+          ALERT_NUMBERS = os.environ.get("ALERT_NUMBERS", "").strip()
 
 
           def gh(*args, stdin=None, required=True):
@@ -88,16 +98,37 @@ jobs:
               return gh(*args, stdin=None if payload is None else json.dumps(payload))
 
 
-          if not ALERT_NUMBER.isdigit():
-              raise SystemExit(f"ALERT_NUMBER must be a numeric alert id, got {ALERT_NUMBER!r}")
+          def alert_api(number):
+              return f"repos/{REPO}/code-scanning/alerts/{number}"
 
-          alert_api = f"repos/{REPO}/code-scanning/alerts/{ALERT_NUMBER}"
-          alert = json.loads(api(alert_api))
-          if alert.get("state") == "open":
-              print(f"Alert #{ALERT_NUMBER} is already open; nothing to do.")
-              sys.exit(0)
-          if alert.get("state") != "dismissed":
-              print(f"Alert #{ALERT_NUMBER} is {alert.get('state')!r}, not dismissed; nothing to do.")
+
+          numbers = [part.strip() for part in ALERT_NUMBERS.split(",") if part.strip()]
+          if not numbers:
+              raise SystemExit("ALERT_NUMBERS must name at least one code-scanning alert")
+          unmanaged = [
+              number
+              for number in numbers
+              if not number.isdigit() or number not in MANAGED_ALERTS
+          ]
+          if unmanaged:
+              raise SystemExit(
+                  "ALERT_NUMBERS must be managed numeric alert ids "
+                  f"({', '.join(sorted(MANAGED_ALERTS))}), got {', '.join(unmanaged)}"
+              )
+          numbers = list(dict.fromkeys(numbers))
+
+          pending = []
+          for number in numbers:
+              alert = json.loads(api(alert_api(number)))
+              if alert.get("state") == "dismissed":
+                  pending.append(number)
+              else:
+                  print(
+                      f"Alert #{number} is {alert.get('state')!r}, not dismissed; "
+                      "nothing to do for it."
+                  )
+          if not pending:
+              print("No managed alert is dismissed; nothing to do.")
               sys.exit(0)
 
           repository = json.loads(api(f"repos/{REPO}"))
@@ -141,7 +172,7 @@ jobs:
           if artifact is None:
               print(
                   f"Scorecard run {run['id']} has no usable {SARIF_ARTIFACT!r} artifact; "
-                  "not judging the finding."
+                  "not judging the findings."
               )
               sys.exit(0)
 
@@ -159,50 +190,58 @@ jobs:
               )
               reports = sorted(Path(directory).rglob("*.sarif"))
               if not reports:
-                  print("The Scorecard artifact holds no SARIF report; not judging the finding.")
+                  print("The Scorecard artifact holds no SARIF report; not judging the findings.")
                   sys.exit(0)
               sarif = json.loads(reports[0].read_text(encoding="utf-8"))
 
           analyses = sarif.get("runs") or []
-          findings = [
-              str(result.get("message", {}).get("text", "")).strip()
-              for analysis in analyses
-              for result in analysis.get("results") or []
-              if result.get("ruleId") == "CodeReviewID"
-          ]
           if not analyses:
-              print("The SARIF report has no analysis runs; not judging the finding.")
+              print("The SARIF report has no analysis runs; not judging the findings.")
               sys.exit(0)
-          if findings:
-              for finding in findings:
-                  print(f"Scorecard run {run['id']} still reports Code-Review: {finding}")
-              print(f"Alert #{ALERT_NUMBER} stays dismissed.")
-              sys.exit(0)
+          reported = {}
+          for analysis in analyses:
+              for result in analysis.get("results") or []:
+                  text = str(result.get("message", {}).get("text", "")).strip()
+                  reported.setdefault(str(result.get("ruleId")), []).append(text)
 
-          api(alert_api, method="PATCH", payload={"state": "open"})
-          gh(
-              "api",
-              "-X",
-              "POST",
-              f"{alert_api}/comments",
-              "--input",
-              "-",
-              stdin=json.dumps(
-                  {
-                      "body": (
-                          f"Code-Review no longer appears in scorecard run {run['id']} "
-                          f"({head[:7]}); reopening so a future unreviewed changeset "
-                          "raises this alert again."
-                      )
-                  }
-              ),
-              required=False,
-          )
-          state = json.loads(api(alert_api)).get("state")
-          if state != "open":
-              raise SystemExit(f"Alert #{ALERT_NUMBER} did not reopen; state is {state!r}")
-          print(
-              f"Reopened alert #{ALERT_NUMBER}: scorecard run {run['id']} "
-              "has no Code-Review finding."
-          )
+          reopened = []
+          for number in pending:
+              rule, label = MANAGED_ALERTS[number]
+              findings = reported.get(rule) or []
+              if findings:
+                  for finding in findings:
+                      print(f"Scorecard run {run['id']} still reports {label}: {finding}")
+                  print(f"Alert #{number} stays dismissed.")
+                  continue
+
+              api(alert_api(number), method="PATCH", payload={"state": "open"})
+              gh(
+                  "api",
+                  "-X",
+                  "POST",
+                  f"{alert_api(number)}/comments",
+                  "--input",
+                  "-",
+                  stdin=json.dumps(
+                      {
+                          "body": (
+                              f"{label} no longer appears in scorecard run {run['id']} "
+                              f"({head[:7]}); reopening so a future regression raises "
+                              "this alert again."
+                          )
+                      }
+                  ),
+                  required=False,
+              )
+              state = json.loads(api(alert_api(number))).get("state")
+              if state != "open":
+                  raise SystemExit(f"Alert #{number} did not reopen; state is {state!r}")
+              reopened.append(number)
+              print(
+                  f"Reopened alert #{number}: scorecard run {run['id']} "
+                  f"has no {label} finding."
+              )
+
+          if not reopened:
+              print("No managed alert qualifies to reopen.")
           PY

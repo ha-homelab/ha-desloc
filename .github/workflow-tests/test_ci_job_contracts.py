@@ -31,6 +31,7 @@ QUALITY_GATE = ROOT / ".github/workflows/quality-gate.yml"
 RELEASE_PIPELINE = ROOT / ".github/workflows/release-pipeline.yml"
 RELEASE_BUILD = ROOT / ".github/workflows/release-build.yml"
 PACKAGE_COMMAND = "scripts/package-release.sh"
+PUBLISH_COMMANDS = ("release_versioned.py publish", "release_control.py promote")
 LOCK = ROOT / ".github/requirements-windows-tests.txt"
 SCOPE_CONDITION = "${{ needs.scope.outputs.run == 'true' }}"
 RELEASE_VALIDATION = "./.github/workflows/quality-gate.yml"
@@ -207,19 +208,20 @@ class ReleasePipelineJobContract(unittest.TestCase):
         cls.source = RELEASE_PIPELINE.read_text(encoding="utf-8")
         cls.jobs = yaml.safe_load(cls.source)["jobs"]
 
+    def publishing_steps(self):
+        """Steps that publish a release or promote release bytes."""
+        steps = [
+            (name, step)
+            for name, job in self.jobs.items()
+            for step in job.get("steps", [])
+            if any(command in (step.get("run") or "") for command in PUBLISH_COMMANDS)
+        ]
+        self.assertTrue(steps, "release-pipeline.yml must keep its publishing steps")
+        return steps
+
     def publication_jobs(self):
         """Jobs that publish a release or promote release bytes."""
-        names = [
-            name
-            for name, job in self.jobs.items()
-            if any(
-                "release_versioned.py publish" in (step.get("run") or "")
-                or "release_control.py promote" in (step.get("run") or "")
-                for step in job.get("steps", [])
-            )
-        ]
-        self.assertTrue(names, "release-pipeline.yml must keep its publishing jobs")
-        return names
+        return sorted({name for name, _ in self.publishing_steps()})
 
     def publication_closure(self):
         """Publishing jobs and every job they depend on, directly or transitively."""
@@ -254,6 +256,14 @@ class ReleasePipelineJobContract(unittest.TestCase):
                     step,
                     f"{name} step {index} ({label}) must fail the release; remove continue-on-error",
                 )
+
+    def test_publish_steps_cannot_be_skipped_or_masked(self):
+        for name, step in self.publishing_steps():
+            label = step.get("name") or (step.get("run") or "")[:40]
+            self.assertNotIn("if", step, f"{name}: {label} must publish on every run")
+            self.assertNotIn(
+                "continue-on-error", step, f"{name}: {label} must fail the release"
+            )
 
     def test_bypass_conditions_require_a_successful_dependency(self):
         for name in sorted(self.publication_closure() - {"gate"}):

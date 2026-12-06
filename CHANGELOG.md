@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.5.0] - Unreleased
+
+### Changed
+
+- Raise the committed base version to 0.5.0 so the release pipeline can publish
+  betas again after stable 0.4.4 took that version.
+
+### Upgrade
+
+No integration changes: existing configuration, credentials and entity
+identifiers are preserved. Installing prerelease builds stays optional; restart
+Home Assistant after updating.
+
+### Security
+
+No changes to authentication, transport or command handling. Keep credentials,
+diagnostics and configuration backups out of `www`; the optional
+`/local/desloc/icon.png` path continues to serve only the public project icon.
+
 ## [0.4.4] - Unreleased
 
 ### Changed

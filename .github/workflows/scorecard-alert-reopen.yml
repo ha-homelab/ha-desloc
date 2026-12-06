@@ -193,12 +193,13 @@ jobs:
 
           def codeql_report(branch, head):
               """Read every CodeQL analysis uploaded for `head`."""
+              # The analyses endpoint answers with a bare array, newest first.
               analyses = json.loads(
                   api(
                       f"repos/{REPO}/code-scanning/analyses"
                       f"?ref=refs/heads/{branch}&tool_name=CodeQL&per_page=100"
                   )
-              ).get("analyses") or []
+              ) or []
               at_head = [analysis for analysis in analyses if analysis.get("commit_sha") == head]
               if not at_head:
                   return None, (
@@ -285,7 +286,7 @@ jobs:
                   if (tool, rule) not in reported_rules:
                       reported_rules.add((tool, rule))
                       for finding in findings:
-                          print(f"The latest {sources[tool]} still reports {label}: {finding}")
+                          print(f"{label} is still reported by {sources[tool]}: {finding}")
                   print(f"Alert #{number} stays dismissed.")
                   continue
 
@@ -300,8 +301,8 @@ jobs:
                   )
               reopened.append(number)
               line = (
-                  f"Reopened alert #{number} ({label}): {sources[tool]} at {head[:7]} "
-                  f"has no {label} finding, so the dismissal no longer hides it."
+                  f"Reopened alert #{number} ({label}): the report from {sources[tool]} "
+                  f"at {head[:7]} has no {label} finding, so the dismissal no longer hides it."
               )
               print(line)
               if SUMMARY:

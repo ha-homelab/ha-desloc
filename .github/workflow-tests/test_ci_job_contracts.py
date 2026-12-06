@@ -312,6 +312,28 @@ class ReleasePipelineJobContract(unittest.TestCase):
                     f"the gate must block when {name} is {outcome}: {process.stdout}{process.stderr}",
                 )
 
+    def test_gate_requires_a_successful_prepare(self):
+        for outcome in ("failure", "skipped"):
+            results = self.passing_results()
+            results["prepare"]["result"] = outcome
+            process = self.run_release_gate(results)
+            self.assertNotEqual(
+                process.returncode,
+                0,
+                f"the gate must block when prepare is {outcome}: {process.stdout}{process.stderr}",
+            )
+
+    def test_gate_rejects_incomplete_needs(self):
+        for name in ("prepare", "checks", "build", "fuzz"):
+            results = self.passing_results()
+            del results[name]
+            process = self.run_release_gate(results)
+            self.assertNotEqual(
+                process.returncode,
+                0,
+                f"the gate must block when {name} is missing from needs: {process.stdout}{process.stderr}",
+            )
+
     def test_fuzz_expectation_follows_its_requirement(self):
         required = self.passing_results()
         required["fuzz"] = {"result": "success", "outputs": {}}

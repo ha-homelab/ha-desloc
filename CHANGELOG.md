@@ -147,7 +147,7 @@ a translation service. Translated messages preserve the existing requirements
 to check uncertain command results and to reauthenticate revoked sessions.
 This release does not claim new physical-device testing or a security fix.
 
-## [0.3.5] - Unreleased
+## [0.3.5] - beta cycle only
 
 ### Changed
 

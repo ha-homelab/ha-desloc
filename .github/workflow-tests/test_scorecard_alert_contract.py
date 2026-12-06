@@ -1,18 +1,20 @@
-"""Keep the dismissed Scorecard alert reopen schedule narrow and idempotent.
+"""Keep the dismissed code-scanning alert reopen schedule narrow and idempotent.
 
-Alert #1 (BranchProtectionID) was dismissed because branch protection cannot be
-maximal on this repository, and alert #7 (CodeReviewID) because one direct owner
-push was never reviewed. Each finding clears itself once the state behind it
-changes, and `scorecard-alert-reopen.yml` exists only to reopen the matching
-alert at that point so a future weakened ruleset or unreviewed changeset raises
-it again.
+Alerts were dismissed because the state behind each finding is deliberate:
+branch protection cannot be maximal here (#1), one direct owner push was never
+reviewed (#7), a job-level token permission is required by the workflow (#12-#18)
+and an RSA key size in the tests is intentional (#11). Each finding clears itself
+once that state changes, and `scorecard-alert-reopen.yml` exists only to reopen
+the matching alert at that point so a future regression raises it again.
 
 That workflow could quietly stop being harmless: reopening on a stale or
-unreadable analysis, reopening an alert that is still reported or already open on
+unreadable report, judging a CodeQL alert against the Scorecard report (where its
+rule never appears), reopening an alert that is still reported or already open on
 every schedule run, judging an alert whose rule it does not know, or widening the
-token permissions. These assertions pin the schedule, its permissions and the
-exact per-alert decision, and they run the workflow's own script against a
-stubbed `gh` so the shipped code is what gets exercised.
+token permissions. These assertions pin the schedule, its permissions, the
+alert -> tool/rule mapping and the exact per-alert decision, and they run the
+workflow's own script against a stubbed `gh` so the shipped code is what gets
+exercised.
 """
 
 import ast
@@ -40,17 +42,30 @@ SPEC.loader.exec_module(CONTRACTS)
 
 SCRIPT = re.compile(r"python3 - <<'PY'\n(?P<script>.*?)\nPY", re.DOTALL)
 MANAGED_ALERTS = {
-    "1": ("BranchProtectionID", "Branch-Protection"),
-    "7": ("CodeReviewID", "Code-Review"),
+    "1": ("Scorecard", "BranchProtectionID", "Branch-Protection"),
+    "7": ("Scorecard", "CodeReviewID", "Code-Review"),
+    "11": ("CodeQL", "py/weak-crypto-key", "Weak cryptographic key"),
+    "12": ("Scorecard", "TokenPermissionsID", "Token-Permissions"),
+    "13": ("Scorecard", "TokenPermissionsID", "Token-Permissions"),
+    "14": ("Scorecard", "TokenPermissionsID", "Token-Permissions"),
+    "15": ("Scorecard", "TokenPermissionsID", "Token-Permissions"),
+    "16": ("Scorecard", "TokenPermissionsID", "Token-Permissions"),
+    "17": ("Scorecard", "TokenPermissionsID", "Token-Permissions"),
+    "18": ("Scorecard", "TokenPermissionsID", "Token-Permissions"),
 }
-DEFAULT_ALERT_NUMBERS = "1,7"
+DEFAULT_ALERT_NUMBERS = "1,7,11,12,13,14,15,16,17,18"
 ALERTS_ENV = f"${{{{ inputs.alert-numbers || '{DEFAULT_ALERT_NUMBERS}' }}}}"
 REPO_ENV = "${{ github.repository }}"
 TOKEN_ENV = "${{ github.token }}"
+SCORECARD_ALERTS = "1,7"
+TOKEN_PERMISSIONS_ALERTS = "12,13,14,15,16,17,18"
+WEAK_KEY_ALERT = "11"
 DEFAULT_BRANCH = "main"
 HEAD = "a" * 40
 OTHER_HEAD = "b" * 40
 RUN_ID = 555
+CODEQL_ANALYSIS = 900
+CODEQL_ACTIONS_ANALYSIS = 901
 GH_STUB = '''#!/usr/bin/env python3
 import json
 import os
@@ -91,17 +106,24 @@ if "-X" in remaining:
     index = remaining.index("-X")
     method = remaining[index + 1]
     del remaining[index:index + 2]
+accept = None
+for flag in ("-H", "--header"):
+    if flag in remaining:
+        index = remaining.index(flag)
+        accept = remaining[index + 1]
+        del remaining[index:index + 2]
 payload = None
 if "--input" in remaining:
     index = remaining.index("--input")
     del remaining[index:index + 2]
     payload = json.load(sys.stdin)
 path = remaining[0]
-calls.append({"method": method, "path": path, "payload": payload})
+calls.append({"method": method, "path": path, "payload": payload, "accept": accept})
 save()
 
 prefix = "repos/" + world["repo"]
 alerts_prefix = prefix + "/code-scanning/alerts/"
+analyses_prefix = prefix + "/code-scanning/analyses"
 number = path[len(alerts_prefix):].split("/")[0] if path.startswith(alerts_prefix) else ""
 alert = world["alerts"].get(number) if number else None
 
@@ -123,6 +145,19 @@ elif path.startswith(prefix + "/commits/"):
     print(json.dumps({"sha": world["head"]}))
 elif path == alerts_prefix + number:
     print(json.dumps(alert))
+elif path.startswith(analyses_prefix + "?"):
+    print(json.dumps({"analyses": world.get("codeql_analyses", [])}))
+elif path.startswith(analyses_prefix + "/"):
+    analysis_id = path.rsplit("/", 1)[-1]
+    if world.get("codeql_fetch_fails") == analysis_id:
+        fail("analysis unavailable")
+    entry = next(
+        (item for item in world.get("codeql_analyses", []) if str(item["id"]) == analysis_id),
+        None,
+    )
+    if entry is None:
+        fail("unknown analysis " + analysis_id)
+    print(json.dumps(entry["sarif"]))
 elif path.startswith(prefix + "/actions/workflows/") and "/runs?" in path:
     print(json.dumps({"workflow_runs": world["runs"]}))
 elif path.startswith(prefix + "/actions/runs/") and path.endswith("/artifacts"):
@@ -133,7 +168,7 @@ else:
 '''
 
 
-class ScorecardAlertWorkflowContract(unittest.TestCase):
+class AlertWorkflowContract(unittest.TestCase):
     """Pin the schedule, its blast radius, the managed alerts and the script."""
 
     @classmethod
@@ -179,7 +214,7 @@ class ScorecardAlertWorkflowContract(unittest.TestCase):
         self.assertEqual(
             env.get("ALERT_NUMBERS"),
             ALERTS_ENV,
-            "the alert list must stay overridable but default to both dismissed alerts",
+            "the alert list must stay overridable but default to every dismissed alert",
         )
         self.assertEqual(env.get("REPO"), REPO_ENV, "the job must act on the repository it runs in")
         self.assertEqual(env.get("GH_TOKEN"), TOKEN_ENV, "the job must use the workflow token")
@@ -191,11 +226,16 @@ class ScorecardAlertWorkflowContract(unittest.TestCase):
             "the schedule default must cover every alert the job knows how to judge",
         )
 
-    def test_both_dismissed_alerts_keep_their_rule(self):
+    def test_every_alert_keeps_its_tool_and_rule(self):
         self.assertEqual(
             self.managed,
             MANAGED_ALERTS,
-            "Branch-Protection (#1) and Code-Review (#7) must stay mapped to their SARIF rules",
+            "each dismissed alert must stay mapped to the tool and SARIF rule behind it",
+        )
+        self.assertEqual(
+            {self.managed[number][0] for number in self.managed},
+            {"Scorecard", "CodeQL"},
+            "the job must keep both report sources it can judge",
         )
 
     def test_permissions_stay_scoped_to_the_alerts(self):
@@ -207,7 +247,7 @@ class ScorecardAlertWorkflowContract(unittest.TestCase):
         self.assertEqual(
             self.jobs["reopen"].get("permissions"),
             {"actions": "read", "contents": "read", "security-events": "write"},
-            "the reopen job needs only to read the run and write code-scanning alerts",
+            "the reopen job needs only to read the reports and write code-scanning alerts",
         )
         for scope, label in ((self.workflow, "workflow"), (self.jobs["reopen"], "job")):
             for permission, level in (scope.get("permissions") or {}).items():
@@ -244,7 +284,7 @@ class ScorecardAlertWorkflowContract(unittest.TestCase):
         )
 
 
-class ScorecardAlertDecisionContract(unittest.TestCase):
+class AlertDecisionContract(unittest.TestCase):
     """Run the workflow's own script against a stubbed `gh`."""
 
     @classmethod
@@ -274,12 +314,16 @@ class ScorecardAlertDecisionContract(unittest.TestCase):
             "default_branch": DEFAULT_BRANCH,
             "head": HEAD,
             "alerts": {
-                "1": {"number": 1, "state": "dismissed"},
-                "7": {"number": 7, "state": "dismissed"},
+                number: {"number": int(number), "state": "dismissed"}
+                for number in MANAGED_ALERTS
             },
             "runs": [{"id": RUN_ID, "head_sha": HEAD, "conclusion": "success"}],
             "artifact": {"name": "SARIF file", "expired": False},
             "sarif": self.results(),
+            "codeql_analyses": [
+                {"id": CODEQL_ANALYSIS, "commit_sha": HEAD, "sarif": self.results()},
+                {"id": CODEQL_ACTIONS_ANALYSIS, "commit_sha": HEAD, "sarif": self.results()},
+            ],
             "calls": [],
         }
         world.update(overrides)
@@ -315,18 +359,26 @@ class ScorecardAlertDecisionContract(unittest.TestCase):
     def patches(self, world):
         return [call for call in world["calls"] if call.get("method") == "PATCH"]
 
+    def patch_targets(self, world):
+        return [call["path"].rsplit("/", 1)[-1] for call in self.patches(world)]
+
     def state(self, world, number):
         return world["alerts"][str(number)]["state"]
 
-    def assert_both_stay_dismissed(self, world, message):
-        self.assertEqual(self.state(world, 1), "dismissed", message)
-        self.assertEqual(self.state(world, 7), "dismissed", message)
+    def downloads(self, world):
+        return [call for call in world["calls"] if call.get("command") == "download"]
+
+    def assert_dismissed(self, world, numbers, message):
+        for number in numbers:
+            self.assertEqual(self.state(world, number), "dismissed", f"alert #{number}: {message}")
         self.assertEqual(self.patches(world), [], message)
 
     def test_reopens_each_dismissed_alert_once_its_finding_is_gone(self):
         with tempfile.TemporaryDirectory(prefix="scorecard-summary-") as directory:
             summary = Path(directory) / "summary.md"
-            process, world = self.run_script(self.world(), summary=summary)
+            process, world = self.run_script(
+                self.world(), alert_numbers=SCORECARD_ALERTS, summary=summary
+            )
             written = summary.read_text(encoding="utf-8") if summary.exists() else ""
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
         self.assertEqual(self.state(world, 1), "open", process.stdout)
@@ -344,40 +396,146 @@ class ScorecardAlertDecisionContract(unittest.TestCase):
 
     def test_a_remaining_branch_protection_finding_keeps_only_that_alert_dismissed(self):
         sarif = self.results("BranchProtectionID")
-        process, world = self.run_script(self.world(sarif=sarif))
+        process, world = self.run_script(self.world(sarif=sarif), alert_numbers=SCORECARD_ALERTS)
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
         self.assertEqual(
             self.state(world, 1), "dismissed", "a reported finding must keep the alert dismissed"
         )
         self.assertEqual(self.state(world, 7), "open", "a cleared alert must still reopen")
         self.assertEqual(
-            [call["path"].rsplit("/", 1)[-1] for call in self.patches(world)],
-            ["7"],
-            "only the cleared alert may be patched",
+            self.patch_targets(world), ["7"], "only the cleared alert may be patched"
         )
         self.assertIn("Branch-Protection", process.stdout)
         self.assertIn("Alert #1 stays dismissed.", process.stdout)
 
     def test_a_remaining_code_review_finding_keeps_only_that_alert_dismissed(self):
         sarif = self.results("CodeReviewID")
-        process, world = self.run_script(self.world(sarif=sarif))
+        process, world = self.run_script(self.world(sarif=sarif), alert_numbers=SCORECARD_ALERTS)
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
         self.assertEqual(self.state(world, 7), "dismissed")
         self.assertEqual(self.state(world, 1), "open")
         self.assertIn("Code-Review", process.stdout)
         self.assertIn("Alert #7 stays dismissed.", process.stdout)
 
+    def test_every_token_permission_alert_reopens_from_the_shared_report(self):
+        process, world = self.run_script(
+            self.world(), alert_numbers=TOKEN_PERMISSIONS_ALERTS
+        )
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        for number in TOKEN_PERMISSIONS_ALERTS.split(","):
+            self.assertEqual(self.state(world, number), "open", f"alert #{number}")
+        self.assertEqual(len(self.patches(world)), 7, "each of the seven alerts reopens once")
+        self.assertEqual(
+            len(self.downloads(world)), 1, "the alerts share one Scorecard report"
+        )
+        self.assertIn("Reopened alert #18 (Token-Permissions)", process.stdout)
+
+    def test_a_reported_token_permission_keeps_all_of_those_alerts_dismissed(self):
+        sarif = self.results("TokenPermissionsID")
+        process, world = self.run_script(
+            self.world(sarif=sarif), alert_numbers=TOKEN_PERMISSIONS_ALERTS
+        )
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        self.assert_dismissed(
+            world,
+            TOKEN_PERMISSIONS_ALERTS.split(","),
+            "one reported finding keeps every alert that shares its rule dismissed",
+        )
+        self.assertEqual(
+            process.stdout.count("still reports Token-Permissions"),
+            1,
+            "the shared finding is reported once, not once per alert",
+        )
+
+    def test_a_codeql_alert_reopens_when_no_analysis_reports_its_rule(self):
+        process, world = self.run_script(self.world(), alert_numbers=WEAK_KEY_ALERT)
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        self.assertEqual(self.state(world, 11), "open", process.stdout)
+        self.assertIn("Reopened alert #11 (Weak cryptographic key)", process.stdout)
+        self.assertTrue(
+            any("tool_name=CodeQL" in call.get("path", "") for call in world["calls"]),
+            "the CodeQL report must be scoped to its own tool",
+        )
+        self.assertTrue(
+            any(
+                "application/sarif+json" in (call.get("accept") or "")
+                for call in world["calls"]
+            ),
+            "the analysis SARIF must be requested in SARIF format",
+        )
+        self.assertEqual(self.downloads(world), [], "a CodeQL alert needs no Scorecard artifact")
+
+    def test_a_codeql_finding_in_any_analysis_keeps_the_alert_dismissed(self):
+        analyses = [
+            {"id": CODEQL_ANALYSIS, "commit_sha": HEAD, "sarif": self.results("py/weak-crypto-key")},
+            {"id": CODEQL_ACTIONS_ANALYSIS, "commit_sha": HEAD, "sarif": self.results()},
+        ]
+        process, world = self.run_script(
+            self.world(codeql_analyses=analyses), alert_numbers=WEAK_KEY_ALERT
+        )
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        self.assert_dismissed(
+            world,
+            ["11"],
+            "a rule reported by any analysis of the head must keep the alert dismissed",
+        )
+        self.assertIn("Weak cryptographic key", process.stdout)
+        self.assertIn("Alert #11 stays dismissed.", process.stdout)
+
+    def test_a_codeql_analysis_of_an_older_commit_does_not_decide(self):
+        analyses = [{"id": CODEQL_ANALYSIS, "commit_sha": OTHER_HEAD, "sarif": self.results()}]
+        process, world = self.run_script(
+            self.world(codeql_analyses=analyses), alert_numbers=WEAK_KEY_ALERT
+        )
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        self.assert_dismissed(world, ["11"], "an analysis of an older commit proves nothing")
+        self.assertIn("waiting for the next analysis", process.stdout)
+
+    def test_a_failing_codeql_download_fails_the_job_instead_of_reopening(self):
+        analyses = [{"id": CODEQL_ANALYSIS, "commit_sha": HEAD, "sarif": self.results()}]
+        process, world = self.run_script(
+            self.world(codeql_analyses=analyses, codeql_fetch_fails=str(CODEQL_ANALYSIS)),
+            alert_numbers=WEAK_KEY_ALERT,
+        )
+        self.assertNotEqual(process.returncode, 0, "a failed analysis fetch must surface")
+        self.assert_dismissed(world, ["11"], "a failed download proves nothing")
+
+    def test_an_unreadable_codeql_analysis_does_not_decide(self):
+        analyses = [{"id": CODEQL_ANALYSIS, "commit_sha": HEAD, "sarif": {"runs": []}}]
+        process, world = self.run_script(
+            self.world(codeql_analyses=analyses), alert_numbers=WEAK_KEY_ALERT
+        )
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        self.assert_dismissed(world, ["11"], "a CodeQL report without runs must not count as clean")
+        self.assertIn("no SARIF runs", process.stdout)
+
+    def test_a_codeql_only_alert_needs_no_scorecard_run(self):
+        process, world = self.run_script(self.world(runs=[]), alert_numbers=WEAK_KEY_ALERT)
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        self.assertEqual(self.state(world, 11), "open")
+        self.assertFalse(
+            [call for call in world["calls"] if "/actions/workflows/" in call.get("path", "")],
+            "a CodeQL alert must not wait for a Scorecard run",
+        )
+
+    def test_a_stale_scorecard_run_holds_every_alert(self):
+        runs = [{"id": RUN_ID, "head_sha": OTHER_HEAD, "conclusion": "success"}]
+        process, world = self.run_script(self.world(runs=runs), alert_numbers="7,11")
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        self.assert_dismissed(
+            world, ["7", "11"], "an unjudgeable report must hold every alert, not just its own"
+        )
+        self.assertIn("waiting for the next analysis", process.stdout)
+
     def test_an_open_alert_is_left_alone(self):
         alerts = {
             "1": {"number": 1, "state": "dismissed"},
             "7": {"number": 7, "state": "open"},
         }
-        process, world = self.run_script(self.world(alerts=alerts))
+        process, world = self.run_script(self.world(alerts=alerts), alert_numbers=SCORECARD_ALERTS)
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
         self.assertEqual(
-            [call["path"].rsplit("/", 1)[-1] for call in self.patches(world)],
-            ["1"],
-            "an open alert must not be patched again",
+            self.patch_targets(world), ["1"], "an open alert must not be patched again"
         )
         self.assertIn("not dismissed", process.stdout)
 
@@ -386,51 +544,52 @@ class ScorecardAlertDecisionContract(unittest.TestCase):
             "1": {"number": 1, "state": "fixed"},
             "7": {"number": 7, "state": "dismissed"},
         }
-        process, world = self.run_script(self.world(alerts=alerts))
+        process, world = self.run_script(self.world(alerts=alerts), alert_numbers=SCORECARD_ALERTS)
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
         self.assertEqual(self.state(world, 1), "fixed", "a fixed alert cannot be reopened")
         self.assertEqual(self.state(world, 7), "open")
 
-    def test_a_stale_analysis_does_not_decide(self):
-        runs = [{"id": RUN_ID, "head_sha": OTHER_HEAD, "conclusion": "success"}]
-        process, world = self.run_script(self.world(runs=runs))
+    def test_a_missing_scorecard_analysis_does_not_decide(self):
+        process, world = self.run_script(self.world(runs=[]), alert_numbers=SCORECARD_ALERTS)
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
-        self.assert_both_stay_dismissed(world, "an analysis of an older commit must not reopen anything")
-        self.assertIn("waiting for the next analysis", process.stdout)
-
-    def test_a_missing_analysis_does_not_decide(self):
-        process, world = self.run_script(self.world(runs=[]))
-        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
-        self.assert_both_stay_dismissed(world, "no successful analysis means nothing to reopen on")
+        self.assert_dismissed(world, ["1", "7"], "no successful analysis means nothing to reopen on")
 
     def test_an_expired_artifact_does_not_decide(self):
         process, world = self.run_script(
-            self.world(artifact={"name": "SARIF file", "expired": True})
+            self.world(artifact={"name": "SARIF file", "expired": True}),
+            alert_numbers=SCORECARD_ALERTS,
         )
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
-        self.assert_both_stay_dismissed(world, "an expired report must not count as clean")
-        self.assertFalse(
-            [call for call in world["calls"] if call.get("command") == "download"],
-            "an expired artifact must not be downloaded",
-        )
+        self.assert_dismissed(world, ["1", "7"], "an expired report must not count as clean")
+        self.assertEqual(self.downloads(world), [], "an expired artifact must not be downloaded")
 
     def test_a_missing_artifact_does_not_decide(self):
-        process, world = self.run_script(self.world(no_artifacts=True))
+        process, world = self.run_script(
+            self.world(no_artifacts=True), alert_numbers=SCORECARD_ALERTS
+        )
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
-        self.assert_both_stay_dismissed(world, "a Scorecard run without its report proves nothing")
+        self.assert_dismissed(world, ["1", "7"], "a Scorecard run without its report proves nothing")
 
-    def test_an_unreadable_report_does_not_decide(self):
-        process, world = self.run_script(self.world(sarif={"runs": []}))
+    def test_an_unreadable_scorecard_report_does_not_decide(self):
+        process, world = self.run_script(
+            self.world(sarif={"runs": []}), alert_numbers=SCORECARD_ALERTS
+        )
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
-        self.assert_both_stay_dismissed(world, "a SARIF without analysis runs must not count as clean")
+        self.assert_dismissed(
+            world, ["1", "7"], "a SARIF without analysis runs must not count as clean"
+        )
 
     def test_a_failing_download_fails_the_job_instead_of_reopening(self):
-        process, world = self.run_script(self.world(artifact_download_fails=True))
+        process, world = self.run_script(
+            self.world(artifact_download_fails=True), alert_numbers=SCORECARD_ALERTS
+        )
         self.assertNotEqual(process.returncode, 0, "a failed download must surface, not reopen")
-        self.assert_both_stay_dismissed(world, "a failed download proves nothing about the findings")
+        self.assert_dismissed(world, ["1", "7"], "a failed download proves nothing")
 
     def test_a_reopen_that_does_not_take_effect_fails_the_job(self):
-        process, world = self.run_script(self.world(patch_ignored=True))
+        process, world = self.run_script(
+            self.world(patch_ignored=True), alert_numbers=SCORECARD_ALERTS
+        )
         self.assertNotEqual(
             process.returncode, 0, "a patch that left the alert dismissed must surface"
         )
@@ -438,7 +597,9 @@ class ScorecardAlertDecisionContract(unittest.TestCase):
         self.assertIn("stayed 'dismissed'", process.stderr)
 
     def test_an_alert_the_latest_analysis_already_fixed_counts_as_reopened(self):
-        process, world = self.run_script(self.world(patch_lands_fixed=True))
+        process, world = self.run_script(
+            self.world(patch_lands_fixed=True), alert_numbers=SCORECARD_ALERTS
+        )
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
         self.assertEqual(
             self.state(world, 1),
@@ -449,7 +610,7 @@ class ScorecardAlertDecisionContract(unittest.TestCase):
         self.assertIn("Reopened alert #1 (Branch-Protection)", process.stdout)
 
     def test_the_job_never_posts_alert_comments(self):
-        process, world = self.run_script(self.world())
+        process, world = self.run_script(self.world(), alert_numbers=SCORECARD_ALERTS)
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
         self.assertEqual(
             [call for call in world["calls"] if call.get("method") == "POST"],
@@ -458,9 +619,9 @@ class ScorecardAlertDecisionContract(unittest.TestCase):
         )
 
     def test_reopening_is_idempotent_across_runs(self):
-        first, world = self.run_script(self.world())
+        first, world = self.run_script(self.world(), alert_numbers=SCORECARD_ALERTS)
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
-        second, world = self.run_script(world)
+        second, world = self.run_script(world, alert_numbers=SCORECARD_ALERTS)
         self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
         self.assertEqual(
             len(self.patches(world)), 2, "a second schedule run must not patch any alert again"
@@ -473,7 +634,7 @@ class ScorecardAlertDecisionContract(unittest.TestCase):
         self.assertEqual(world["calls"], [], "an invalid alert id must not reach the API")
 
     def test_an_unmanaged_alert_is_rejected_before_any_call(self):
-        process, world = self.run_script(self.world(), alert_numbers="1,3")
+        process, world = self.run_script(self.world(), alert_numbers="1,10")
         self.assertNotEqual(process.returncode, 0, "an alert without a known rule must fail the job")
         self.assertIn("managed numeric alert ids", process.stderr)
         self.assertEqual(world["calls"], [], "an unmanaged alert must not reach the API")

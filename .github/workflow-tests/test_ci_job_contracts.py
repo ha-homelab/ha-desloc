@@ -32,6 +32,13 @@ RELEASE_PIPELINE = ROOT / ".github/workflows/release-pipeline.yml"
 RELEASE_BUILD = ROOT / ".github/workflows/release-build.yml"
 PACKAGE_COMMAND = "scripts/package-release.sh"
 PUBLISH_COMMANDS = ("release_versioned.py publish", "release_control.py promote")
+# Each releasing job and the one command it must keep. Renaming or dropping a
+# job is a deliberate policy change and belongs in the same edit.
+EXPECTED_PUBLISHERS = {
+    "candidate": "release_versioned.py publish",
+    "final": "release_versioned.py publish",
+    "stable": "release_control.py promote",
+}
 LOCK = ROOT / ".github/requirements-windows-tests.txt"
 SCOPE_CONDITION = "${{ needs.scope.outputs.run == 'true' }}"
 RELEASE_VALIDATION = "./.github/workflows/quality-gate.yml"
@@ -256,6 +263,20 @@ class ReleasePipelineJobContract(unittest.TestCase):
                     step,
                     f"{name} step {index} ({label}) must fail the release; remove continue-on-error",
                 )
+
+    def test_every_publisher_keeps_its_publish_command(self):
+        for name, command in EXPECTED_PUBLISHERS.items():
+            self.assertIn(name, self.jobs, f"release-pipeline.yml must keep the {name} job")
+            matches = [
+                step.get("run") or ""
+                for step in self.jobs[name].get("steps", [])
+                if command in (step.get("run") or "")
+            ]
+            self.assertEqual(
+                len(matches),
+                1,
+                f"{name} must keep exactly one `{command}` step; found {len(matches)}",
+            )
 
     def test_publish_steps_cannot_be_skipped_or_masked(self):
         for name, step in self.publishing_steps():

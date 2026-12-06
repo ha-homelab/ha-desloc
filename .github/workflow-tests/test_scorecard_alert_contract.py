@@ -44,6 +44,9 @@ SCRIPT = re.compile(r"python3 - <<'PY'\n(?P<script>.*?)\nPY", re.DOTALL)
 MANAGED_ALERTS = {
     "1": ("Scorecard", "BranchProtectionID", "Branch-Protection"),
     "7": ("Scorecard", "CodeReviewID", "Code-Review"),
+    "8": ("Scorecard", "MaintainedID", "Maintained"),
+    "9": ("Scorecard", "CIIBestPracticesID", "CII-Best-Practices"),
+    "10": ("CodeQL", "py/weak-sensitive-data-hashing", "Weak sensitive-data hashing"),
     "11": ("CodeQL", "py/weak-crypto-key", "Weak cryptographic key"),
     "12": ("Scorecard", "TokenPermissionsID", "Token-Permissions"),
     "13": ("Scorecard", "TokenPermissionsID", "Token-Permissions"),
@@ -53,12 +56,14 @@ MANAGED_ALERTS = {
     "17": ("Scorecard", "TokenPermissionsID", "Token-Permissions"),
     "18": ("Scorecard", "TokenPermissionsID", "Token-Permissions"),
 }
-DEFAULT_ALERT_NUMBERS = "1,7,11,12,13,14,15,16,17,18"
+DEFAULT_ALERT_NUMBERS = "1,7,8,9,10,11,12,13,14,15,16,17,18"
 ALERTS_ENV = f"${{{{ inputs.alert-numbers || '{DEFAULT_ALERT_NUMBERS}' }}}}"
 REPO_ENV = "${{ github.repository }}"
 TOKEN_ENV = "${{ github.token }}"
 SCORECARD_ALERTS = "1,7"
 TOKEN_PERMISSIONS_ALERTS = "12,13,14,15,16,17,18"
+BADGE_ALERTS = "8,9"
+HASHING_ALERT = "10"
 WEAK_KEY_ALERT = "11"
 DEFAULT_BRANCH = "main"
 HEAD = "a" * 40
@@ -447,6 +452,49 @@ class AlertDecisionContract(unittest.TestCase):
             "the shared finding is reported once, not once per alert",
         )
 
+    def test_the_badge_alerts_reopen_when_the_report_no_longer_lists_them(self):
+        process, world = self.run_script(self.world(), alert_numbers=BADGE_ALERTS)
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        self.assertEqual(self.state(world, 8), "open", process.stdout)
+        self.assertEqual(self.state(world, 9), "open", process.stdout)
+        self.assertIn("Reopened alert #8 (Maintained)", process.stdout)
+        self.assertIn("Reopened alert #9 (CII-Best-Practices)", process.stdout)
+
+    def test_a_reported_badge_keeps_both_alerts_dismissed(self):
+        sarif = self.results("MaintainedID", "CIIBestPracticesID")
+        process, world = self.run_script(self.world(sarif=sarif), alert_numbers=BADGE_ALERTS)
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        self.assert_dismissed(
+            world, ["8", "9"], "a badge the report still lists must keep its alert dismissed"
+        )
+        self.assertIn("Maintained", process.stdout)
+        self.assertIn("CII-Best-Practices", process.stdout)
+
+    def test_the_hashing_alert_reopens_when_no_analysis_reports_its_rule(self):
+        process, world = self.run_script(self.world(), alert_numbers=HASHING_ALERT)
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        self.assertEqual(self.state(world, 10), "open", process.stdout)
+        self.assertIn("Reopened alert #10 (Weak sensitive-data hashing)", process.stdout)
+        self.assertEqual(self.downloads(world), [], "a CodeQL alert needs no Scorecard artifact")
+
+    def test_a_codeql_hashing_finding_keeps_the_alert_dismissed(self):
+        analyses = [
+            {
+                "id": CODEQL_ANALYSIS,
+                "commit_sha": HEAD,
+                "sarif": self.results("py/weak-sensitive-data-hashing"),
+            },
+            {"id": CODEQL_ACTIONS_ANALYSIS, "commit_sha": HEAD, "sarif": self.results()},
+        ]
+        process, world = self.run_script(
+            self.world(codeql_analyses=analyses), alert_numbers=HASHING_ALERT
+        )
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        self.assert_dismissed(
+            world, ["10"], "a reported hashing finding must keep the alert dismissed"
+        )
+        self.assertIn("Alert #10 stays dismissed.", process.stdout)
+
     def test_a_codeql_alert_reopens_when_no_analysis_reports_its_rule(self):
         process, world = self.run_script(self.world(), alert_numbers=WEAK_KEY_ALERT)
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
@@ -634,7 +682,7 @@ class AlertDecisionContract(unittest.TestCase):
         self.assertEqual(world["calls"], [], "an invalid alert id must not reach the API")
 
     def test_an_unmanaged_alert_is_rejected_before_any_call(self):
-        process, world = self.run_script(self.world(), alert_numbers="1,10")
+        process, world = self.run_script(self.world(), alert_numbers="1,19")
         self.assertNotEqual(process.returncode, 0, "an alert without a known rule must fail the job")
         self.assertIn("managed numeric alert ids", process.stderr)
         self.assertEqual(world["calls"], [], "an unmanaged alert must not reach the API")

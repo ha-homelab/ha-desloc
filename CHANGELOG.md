@@ -5,12 +5,13 @@
 ### Changed
 
 - Reopen dismissed code-scanning alerts from a schedule once their findings
-  clear: Scorecard Code-Review (#7), Branch-Protection (#1) and
-  Token-Permissions (#12-#18), plus the CodeQL weak-crypto-key alert (#11). A
-  future unreviewed changeset, weakened ruleset, over-broad token permission or
-  reintroduced weak key raises them again. Scorecard alerts are judged from the
-  Scorecard upload and CodeQL alerts from the CodeQL analyses of the
-  default-branch head.
+  clear: Scorecard Code-Review (#7), Branch-Protection (#1),
+  CII-Best-Practices (#9), Maintained (#8) and Token-Permissions (#12-#18),
+  plus the CodeQL weak-crypto-key (#11) and weak-sensitive-data-hashing (#10)
+  alerts. A future unreviewed changeset, weakened ruleset, changed repository
+  posture, over-broad token permission or reintroduced weak hashing or key
+  raises them again. Scorecard alerts are judged from the Scorecard upload and
+  CodeQL alerts from the CodeQL analyses of the default-branch head.
 - Raise the committed base version to 0.5.0 so the release pipeline can publish
   betas again after stable 0.4.4 took that version.
 

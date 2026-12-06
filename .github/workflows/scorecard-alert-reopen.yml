@@ -2,13 +2,15 @@ name: Code-scanning alert upkeep
 
 # Several code-scanning alerts were dismissed as one-offs: branch protection
 # cannot be maximal on this repository (#1), one direct owner push was never
-# reviewed (#7), a job-level token permission was accepted for a workflow that
-# needs it (#12-#18), and an RSA key size in the test suite is intentional
-# (#11). Scorecard only inspects the last 30 commits and the live ruleset, and
-# its findings clear by themselves once that state changes. This schedule
-# reopens each alert at that point, so a future weakened ruleset, unreviewed
-# changeset or over-broad token permission raises it again instead of staying
-# hidden behind the dismissal.
+# reviewed (#7), the maintained and CII best-practices checks do not fit a young
+# single-maintainer project (#8, #9), weak hashing and an RSA key size in the
+# test suite are intentional (#10, #11), and job-level token permissions are
+# required by the workflows that use them (#12-#18). Scorecard only inspects the
+# last 30 commits and the live ruleset, and its findings clear by themselves
+# once that state changes. This schedule reopens each alert at that point, so a
+# future weakened ruleset, unreviewed changeset, non-conforming repository or
+# over-broad token permission raises it again instead of staying hidden behind
+# the dismissal.
 #
 # The job is idempotent and fail-closed: it acts only while an alert is
 # dismissed, only when the tool behind that alert analysed the current
@@ -25,7 +27,7 @@ on:
   workflow_dispatch:
     inputs:
       alert-numbers:
-        description: Comma-separated code-scanning alerts to check (managed ids 1, 7, 11, 12-18)
+        description: Comma-separated code-scanning alerts to check (managed ids 1 and 7-18)
         required: false
         type: string
 
@@ -54,7 +56,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          ALERT_NUMBERS: ${{ inputs.alert-numbers || '1,7,11,12,13,14,15,16,17,18' }}
+          ALERT_NUMBERS: ${{ inputs.alert-numbers || '1,7,8,9,10,11,12,13,14,15,16,17,18' }}
         run: |
           python3 - <<'PY'
           import json
@@ -75,6 +77,9 @@ jobs:
           MANAGED_ALERTS = {
               "1": ("Scorecard", "BranchProtectionID", "Branch-Protection"),
               "7": ("Scorecard", "CodeReviewID", "Code-Review"),
+              "8": ("Scorecard", "MaintainedID", "Maintained"),
+              "9": ("Scorecard", "CIIBestPracticesID", "CII-Best-Practices"),
+              "10": ("CodeQL", "py/weak-sensitive-data-hashing", "Weak sensitive-data hashing"),
               "11": ("CodeQL", "py/weak-crypto-key", "Weak cryptographic key"),
               "12": ("Scorecard", "TokenPermissionsID", "Token-Permissions"),
               "13": ("Scorecard", "TokenPermissionsID", "Token-Permissions"),

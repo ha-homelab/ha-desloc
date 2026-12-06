@@ -1,0 +1,208 @@
+name: Scorecard alert upkeep
+
+# Alert #7 (Scorecard/CodeReviewID) was dismissed as a one-off: a direct owner
+# push was not reviewed retrospectively and cannot be. Scorecard only inspects
+# the last 30 commits, so the finding disappears by itself once that push leaves
+# the window. This schedule reopens the alert at that point, so a future
+# unreviewed changeset raises it again instead of staying hidden behind the
+# dismissal.
+#
+# The job is idempotent and fail-closed: it acts only while the alert is
+# dismissed, only when the latest successful Scorecard run analyzed the current
+# default-branch head, and only when that run's SARIF no longer contains
+# Code-Review. A missing, expired or unusable report never counts as clean.
+
+on:
+  schedule:
+    - cron: '19 * * * *'
+  workflow_dispatch:
+    inputs:
+      alert-number:
+        description: Code-scanning alert to reopen
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: scorecard-alert-reopen
+  cancel-in-progress: true
+
+jobs:
+  reopen:
+    name: Reopen the Code-Review alert when its finding is gone
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Reopen only after a clean Scorecard analysis
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ALERT_NUMBER: ${{ inputs.alert-number || '7' }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          SCORECARD_WORKFLOW = "scorecards.yml"
+          SARIF_ARTIFACT = "SARIF file"
+          REPO = os.environ["REPO"]
+          ALERT_NUMBER = os.environ.get("ALERT_NUMBER", "").strip()
+
+
+          def gh(*args, stdin=None, required=True):
+              """Run the GitHub CLI and return its stdout, failing loudly by default."""
+              completed = subprocess.run(
+                  ["gh", *args],
+                  input=stdin,
+                  capture_output=True,
+                  text=True,
+                  check=False,
+              )
+              if completed.returncode == 0:
+                  return completed.stdout
+              message = (completed.stderr or completed.stdout).strip()
+              if required:
+                  raise SystemExit(f"gh {' '.join(args[:2])} failed: {message}")
+              print(f"Warning: gh {' '.join(args[:2])} failed: {message}")
+              return None
+
+
+          def api(path, method="GET", payload=None):
+              args = ["api", "-X", method, path]
+              if payload is not None:
+                  args += ["--input", "-"]
+              return gh(*args, stdin=None if payload is None else json.dumps(payload))
+
+
+          if not ALERT_NUMBER.isdigit():
+              raise SystemExit(f"ALERT_NUMBER must be a numeric alert id, got {ALERT_NUMBER!r}")
+
+          alert_api = f"repos/{REPO}/code-scanning/alerts/{ALERT_NUMBER}"
+          alert = json.loads(api(alert_api))
+          if alert.get("state") == "open":
+              print(f"Alert #{ALERT_NUMBER} is already open; nothing to do.")
+              sys.exit(0)
+          if alert.get("state") != "dismissed":
+              print(f"Alert #{ALERT_NUMBER} is {alert.get('state')!r}, not dismissed; nothing to do.")
+              sys.exit(0)
+
+          repository = json.loads(api(f"repos/{REPO}"))
+          branch = repository.get("default_branch")
+          if not branch:
+              raise SystemExit(f"Cannot determine the default branch of {REPO}")
+          head = json.loads(api(f"repos/{REPO}/commits/{branch}"))["sha"]
+
+          runs = json.loads(
+              api(
+                  f"repos/{REPO}/actions/workflows/{SCORECARD_WORKFLOW}/runs"
+                  f"?branch={branch}&status=success&per_page=1"
+              )
+          ).get("workflow_runs") or []
+          if not runs:
+              print(f"No successful {SCORECARD_WORKFLOW} run on {branch}; nothing to do.")
+              sys.exit(0)
+          run = runs[0]
+          if run.get("conclusion") not in (None, "success"):
+              print(f"Scorecard run {run['id']} concluded {run.get('conclusion')!r}; nothing to do.")
+              sys.exit(0)
+          if run.get("head_sha") != head:
+              print(
+                  f"{branch} advanced to {head[:7]} after scorecard run {run['id']} "
+                  f"analyzed {str(run.get('head_sha'))[:7]}; waiting for the next analysis."
+              )
+              sys.exit(0)
+
+          artifacts = (
+              json.loads(api(f"repos/{REPO}/actions/runs/{run['id']}/artifacts")).get("artifacts")
+              or []
+          )
+          artifact = next(
+              (
+                  item
+                  for item in artifacts
+                  if item.get("name") == SARIF_ARTIFACT and not item.get("expired")
+              ),
+              None,
+          )
+          if artifact is None:
+              print(
+                  f"Scorecard run {run['id']} has no usable {SARIF_ARTIFACT!r} artifact; "
+                  "not judging the finding."
+              )
+              sys.exit(0)
+
+          with tempfile.TemporaryDirectory(prefix="scorecard-") as directory:
+              gh(
+                  "run",
+                  "download",
+                  str(run["id"]),
+                  "--repo",
+                  REPO,
+                  "--name",
+                  SARIF_ARTIFACT,
+                  "--dir",
+                  directory,
+              )
+              reports = sorted(Path(directory).rglob("*.sarif"))
+              if not reports:
+                  print("The Scorecard artifact holds no SARIF report; not judging the finding.")
+                  sys.exit(0)
+              sarif = json.loads(reports[0].read_text(encoding="utf-8"))
+
+          analyses = sarif.get("runs") or []
+          findings = [
+              str(result.get("message", {}).get("text", "")).strip()
+              for analysis in analyses
+              for result in analysis.get("results") or []
+              if result.get("ruleId") == "CodeReviewID"
+          ]
+          if not analyses:
+              print("The SARIF report has no analysis runs; not judging the finding.")
+              sys.exit(0)
+          if findings:
+              for finding in findings:
+                  print(f"Scorecard run {run['id']} still reports Code-Review: {finding}")
+              print(f"Alert #{ALERT_NUMBER} stays dismissed.")
+              sys.exit(0)
+
+          api(alert_api, method="PATCH", payload={"state": "open"})
+          gh(
+              "api",
+              "-X",
+              "POST",
+              f"{alert_api}/comments",
+              "--input",
+              "-",
+              stdin=json.dumps(
+                  {
+                      "body": (
+                          f"Code-Review no longer appears in scorecard run {run['id']} "
+                          f"({head[:7]}); reopening so a future unreviewed changeset "
+                          "raises this alert again."
+                      )
+                  }
+              ),
+              required=False,
+          )
+          state = json.loads(api(alert_api)).get("state")
+          if state != "open":
+              raise SystemExit(f"Alert #{ALERT_NUMBER} did not reopen; state is {state!r}")
+          print(
+              f"Reopened alert #{ALERT_NUMBER}: scorecard run {run['id']} "
+              "has no Code-Review finding."
+          )
+          PY

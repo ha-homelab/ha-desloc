@@ -1,5 +1,192 @@
 # Changelog
 
+## [0.5.0] - Unreleased
+
+### Changed
+
+- Reopen dismissed code-scanning alerts from a schedule once their findings
+  clear: Scorecard Code-Review (#7), Branch-Protection (#1),
+  CII-Best-Practices (#9), Maintained (#8) and Token-Permissions (#12-#18),
+  plus the CodeQL weak-crypto-key (#11) and weak-sensitive-data-hashing (#10)
+  alerts. A future unreviewed changeset, weakened ruleset, changed repository
+  posture, over-broad token permission or reintroduced weak hashing or key
+  raises them again. Scorecard alerts are judged from the Scorecard upload and
+  CodeQL alerts from the CodeQL analyses of the default-branch head.
+- Raise the committed base version to 0.5.0 so the release pipeline can publish
+  betas again after stable 0.4.4 took that version.
+
+### Upgrade
+
+No integration changes: existing configuration, credentials and entity
+identifiers are preserved. Installing prerelease builds stays optional; restart
+Home Assistant after updating.
+
+### Security
+
+No changes to authentication, transport or command handling. Keep credentials,
+diagnostics and configuration backups out of `www`; the optional
+`/local/desloc/icon.png` path continues to serve only the public project icon.
+
+## [0.4.4] - 2026-12-06
+
+### Changed
+
+- keep local instruction files out of git.
+- add a navigation index for docs/.
+- verify current default branch before reviewed merges (#126).
+- reevaluate reviewed dependency merges after CI (#125).
+- classify governance and roadmap changes as documentation (#123).
+- retain HACS documentation checks and release qualification (#122).
+- skip heavy validation for documentation-only changes (#121).
+- Document targeted security updates for manual dependency locks (#120).
+- Complete dependency update migration to Renovate (#119).
+- reconcile lost creation responses (#117).
+- run the session-capture helper's platform tests on a Windows runner, so its PowerShell query and `taskkill` paths are exercised on real Windows.
+
+### Added
+
+- Record the V150 Plus community compatibility report from issue #159 in the README, compatibility notes, and session capture guide.
+
+### Fixed
+
+- Resolve the capture helper's virtualenv console scripts on Windows (`.venv\Scripts\mitmweb.exe` and `mimic.exe`) instead of POSIX-only `.venv/bin` paths, so `capture.py start` and `capture.py mimic` work on Windows.
+- Identify and terminate the proxy in `capture.py stop` without the Unix `ps` command (CIM query, then `taskkill` on Windows).
+
+### Upgrade
+
+The integration already includes its brand icons. HACS 2.x uses a legacy remote image URL for its update entity; installing this release alone does not replace that URL. Follow [the branding guide](docs/branding.md) to apply the optional customization. Restart Home Assistant after updating the integration. Existing configuration, authentication, and entity identifiers are preserved.
+
+### Security
+
+The optional `/local/desloc/icon.png` URL serves only the public project icon without authentication. Keep credentials, diagnostics, and configuration backups out of `www`. Command logs omit identities, credentials, PINs, result IDs, and raw HTTP data. Session handling, TLS checks, and PIN handling are unchanged. No automatic command replay is introduced.
+
+Development and CI use Pillow 13 through a checksum-pinned, unmodified upstream Home Assistant source snapshot. The temporary test baseline is `2026.11.0.dev0`, with separately hash-locked build tooling and dependency compatibility checks. This removes the old Pillow test dependency without changing the integration package or an installed Home Assistant system.
+
+The test source build explicitly uses patched setuptools 84.1.0 instead of upstream's 84.0.0 build pin, addressing GHSA-xmj3-9gf7-h52w. The source archive and runtime dependency requirements remain unchanged.
+
+## [0.4.3] - 2026-10-25
+
+### Added
+
+- Document an optional local-image customization for the missing DESLOC icon in the HACS 2.x update dialog, with a ready-to-copy Home Assistant package example.
+- Check that both bundled brand icons remain present and unchanged in the manual installation ZIP.
+- Add privacy-filtered command diagnostics and phase logging to explain missing acknowledgements and stale reported state.
+
+### Fixed
+
+- Reconcile delayed execution after DESLOC command-result expiry (`2104`) using read-only state checks within the original 45-second deadline. A newer matching report can confirm the state without inventing a command acknowledgement. Commands are still sent once; stale or opposite reports cannot confirm completion.
+- Keep the required state timestamp from moving backward across successive command attempts.
+
+### Upgrade
+
+The integration already includes its brand icons. HACS 2.x uses a legacy remote image URL for its update entity; installing this release alone does not replace that URL. Follow [the branding guide](docs/branding.md) to apply the optional customization. Restart Home Assistant after updating the integration. Existing configuration, authentication, and entity identifiers are preserved.
+
+### Security
+
+The optional `/local/desloc/icon.png` URL serves only the public project icon without authentication. Keep credentials, diagnostics, and configuration backups out of `www`. Command logs omit identities, credentials, PINs, result IDs, and raw HTTP data. Session handling, TLS checks, and PIN handling are unchanged. No automatic command replay is introduced.
+
+Development and CI use Pillow 13 through a checksum-pinned, unmodified upstream Home Assistant source snapshot. The temporary test baseline is `2026.11.0.dev0`, with separately hash-locked build tooling and dependency compatibility checks. This removes the old Pillow test dependency without changing the integration package or an installed Home Assistant system.
+
+The test source build explicitly uses patched setuptools 84.1.0 instead of upstream's 84.0.0 build pin, addressing GHSA-xmj3-9gf7-h52w. The source archive and runtime dependency requirements remain unchanged.
+
+## [0.4.2] - 2026-10-18
+
+### Changed
+
+- Replace the obsolete Scorecard CI container with the reviewed, checksum-pinned scanner. Keep the upstream SARIF reporting policy, GitHub Security upload and retained report artifacts.
+- Refresh pinned review, release-candidate fuzz and Home Assistant validation workflows. Application behavior and service interfaces are unchanged.
+
+### Upgrade
+
+Update the integration through HACS or install the verified integration ZIP, then restart Home Assistant. Preserve integration settings and the previous package for rollback.
+
+### Security
+
+The replaced CI image contained 25 high-severity dependency findings in the recorded scan. The scanner replacement changes CI tooling, not the distributed application runtime. OpenSSF REST publication remains disabled as before.
+
+Existing PIN handling, TLS checks and entity identifiers remain unchanged. Synthetic release checks do not operate a physical lock.
+
+## [0.4.1] - 2026-10-17
+
+### Changed
+
+- Enforce exact certificate-key strength after the verified HTTPS handshake, including intermediate certificates and the trust anchor.
+- Add real Home Assistant/aiohttp regressions for RSA-2047 rejection and RSA-2048 acceptance under TLS 1.2 and 1.3.
+- Correct the hassfest upstream branch, enforce Python warnings, and document the command flow, release checks and security assessment limits.
+
+### Upgrade
+
+Use the existing HACS or manual installation procedure and retain the previous package for rollback. Existing configuration, entity IDs and PIN workflows are preserved. No lock operation is performed by release validation.
+
+### Security
+
+Credential-bearing requests reject certificate chains below the documented key-strength floor before sending credentials. System trust selection and stronger existing TLS defaults remain intact. Synthetic and loopback tests do not claim new physical lock acceptance.
+
+## [0.4.0] - 2026-10-16
+
+### Added
+
+- Bundle 24 complete Home Assistant language packs for setup, authentication,
+  permanent PIN-user forms, sensor names, and translated command errors.
+- Verify every pack through the native Home Assistant translation loader in CI,
+  with key/placeholder parity and entity identity/custom-name preservation tests.
+- Document language selection, privacy, fallback behavior, and translation contributions.
+
+### Changed
+
+- Distinguish maintainer-tested C100 Plus and community-confirmed D110 Plus in
+  every translated setup description; other models remain experimental.
+- Attach Home Assistant translation metadata to command and authentication errors
+  while preserving their original English diagnostic messages.
+
+### Upgrade
+
+This minor release includes the previous 0.3.5 beta work and adds
+localization. Use the existing installation procedure. Existing configuration,
+entity IDs, unique IDs, automations, and user-assigned names are preserved.
+Sensor default names follow Home Assistant's system language. The PIN form,
+command timing, uncertain-result handling, and session lifecycle are unchanged.
+The 0.3.5 beta cycle was not published as a stable release.
+
+### Security
+
+Translations are bundled locally and do not send text, credentials, or PINs to
+a translation service. Translated messages preserve the existing requirements
+to check uncertain command results and to reauthenticate revoked sessions.
+This release does not claim new physical-device testing or a security fix.
+
+## [0.3.5] - beta cycle only
+
+### Changed
+
+- Update the CodeRabbit reusable workflow revisions while preserving the validated release fuzz configuration.
+- Record the additional D110 Plus community report that PIN functionality works, with the reported scope distinguished from maintainer validation.
+- Make release packaging guidance follow the committed base version instead of a stale release number.
+
+### Upgrade
+
+This preview prepares the next beta for opt-in testing. Follow the existing installation procedure and retain the previous accepted package for rollback. Install the published `ha-desloc.zip` to test the exact beta metadata; HACS source downloads retain the committed numeric base version. Application behavior and configuration are unchanged.
+
+### Security
+
+These changes update workflow references and documentation. They do not claim a new security fix or additional physical-device validation. Existing quality, security and package checks remain required before publication.
+
+## [0.3.4] - 2026-10-14
+
+### Changed
+
+- Validate each public release candidate with bounded, network-isolated fuzz campaigns against its exact source revision.
+- Require positive engine execution counts, instrumented production code and validated seed corpora; retain source-bound reports and diagnostic evidence.
+- Run deterministic seed and configuration checks in ordinary CI without starting mutation campaigns on betas.
+
+### Upgrade
+
+Use the existing installation procedure, preserve local configuration and keep the previous accepted package for rollback. This maintenance release updates release validation and does not change the application configuration format. Deployment and applicable device or integration acceptance remain separate from publication.
+
+### Security
+
+RC publication rejects absent or invalid source-bound fuzz reports. The fuzz runner bounds corpus paths, file types and size. No application vulnerability or new target-device acceptance is claimed by these tooling changes.
+
 ## [0.3.3]
 
 ### Changed

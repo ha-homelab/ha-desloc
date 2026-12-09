@@ -9,7 +9,8 @@
     "ci.yml",
     "validate.yml",
     "codeql.yml",
-    "dependency-review.yml"
+    "dependency-review.yml",
+    "documentation.yml"
   ],
   "artifact_pattern": "release-assets*",
   "local_checks": [
@@ -23,7 +24,9 @@
   "notes": [
     "The existing Home Assistant pytest suite, HACS and Hassfest validators remain required. These do not prove physical DESLOC lock behavior or cloud account acceptance.",
     "ha-desloc.zip preserves the published custom_components/desloc layout. Install this receipted asset manually to test the exact beta/RC overlay; existing HACS/source-archive installation retains committed base metadata.",
-    "The committed base is 0.3.3; the old v0.3.3b1 prerelease is preserved and does not qualify as a versioned RC. New beta/RC tags use the shared SemVer channel format."
+    "The committed base is declared in version and synchronized with the integration manifest; the old v0.3.3b1 prerelease is preserved and does not qualify as a versioned RC. New beta/RC tags use the shared SemVer channel format.",
+    "The configured release-note file remains a full-validation input so its current release section, upgrade notes and security notes are checked.",
+    "HACS information-file and image checks remain active for documentation-only pull requests."
   ],
   "versioning": {
     "schema": 1,
@@ -52,9 +55,26 @@
         "ecosystem": "pep440"
       }
     ],
-    "toolkit_revision": "5e413f80a4353d328b4529eae57992ac3987e2dd"
+    "toolkit_revision": "5e413f80a4353d328b4529eae57992ac3987e2dd",
+    "required_build_receipts": [
+      "release-inputs-package.json"
+    ]
   },
   "fuzzing": {
-    "toolkit_ref": "5e413f80a4353d328b4529eae57992ac3987e2dd"
+    "toolkit_ref": "815827a27674ca813f66757fbdba2ac60e729e26"
+  },
+  "change_scope": {
+    "documentation_paths": [
+      "GOVERNANCE.md",
+      "ROADMAP.md"
+    ],
+    "required_paths": [
+      "CHANGELOG.md"
+    ],
+    "always_validate_workflows": [
+      "codeql.yml",
+      "documentation.yml",
+      "validate.yml"
+    ]
   }
 }

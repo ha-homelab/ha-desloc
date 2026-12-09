@@ -1,0 +1,319 @@
+name: Code-scanning alert upkeep
+
+# Several code-scanning alerts were dismissed as one-offs: branch protection
+# cannot be maximal on this repository (#1), one direct owner push was never
+# reviewed (#7), the maintained and CII best-practices checks do not fit a young
+# single-maintainer project (#8, #9), weak hashing and an RSA key size in the
+# test suite are intentional (#10, #11), and job-level token permissions are
+# required by the workflows that use them (#12-#18). Scorecard only inspects the
+# last 30 commits and the live ruleset, and its findings clear by themselves
+# once that state changes. This schedule reopens each alert at that point, so a
+# future weakened ruleset, unreviewed changeset, non-conforming repository or
+# over-broad token permission raises it again instead of staying hidden behind
+# the dismissal.
+#
+# The job is idempotent and fail-closed: it acts only while an alert is
+# dismissed, only when the tool behind that alert analysed the current
+# default-branch head, and only when that analysis no longer contains the rule
+# behind the alert. Scorecard alerts are judged from the SARIF artifact of the
+# latest Scorecard run; CodeQL alerts from every CodeQL analysis uploaded for
+# the head, because a CodeQL rule never appears in the Scorecard report. A
+# missing, expired or unusable report never counts as clean, and an alert
+# without a known rule is never judged.
+
+on:
+  schedule:
+    - cron: '19 * * * *'
+  workflow_dispatch:
+    inputs:
+      alert-numbers:
+        description: Comma-separated code-scanning alerts to check (managed ids 1 and 7-18)
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: scorecard-alert-reopen
+  cancel-in-progress: true
+
+jobs:
+  reopen:
+    name: Reopen dismissed code-scanning alerts whose findings are gone
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Reopen only the alerts a clean analysis no longer reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ALERT_NUMBERS: ${{ inputs.alert-numbers || '1,7,8,9,10,11,12,13,14,15,16,17,18' }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          SCORECARD_WORKFLOW = "scorecards.yml"
+          SARIF_ARTIFACT = "SARIF file"
+          SARIF_ACCEPT = "application/sarif+json"
+          # Dismissed alerts this schedule owns: alert id -> (tool, SARIF rule,
+          # label). Adding an alert here is what allows the job to judge it; an
+          # id that is not listed is rejected rather than guessed at.
+          # Token-Permissions raises one alert per offending job permission, so
+          # those alerts share a rule and reopen together.
+          MANAGED_ALERTS = {
+              "1": ("Scorecard", "BranchProtectionID", "Branch-Protection"),
+              "7": ("Scorecard", "CodeReviewID", "Code-Review"),
+              "8": ("Scorecard", "MaintainedID", "Maintained"),
+              "9": ("Scorecard", "CIIBestPracticesID", "CII-Best-Practices"),
+              "10": ("CodeQL", "py/weak-sensitive-data-hashing", "Weak sensitive-data hashing"),
+              "11": ("CodeQL", "py/weak-crypto-key", "Weak cryptographic key"),
+              "12": ("Scorecard", "TokenPermissionsID", "Token-Permissions"),
+              "13": ("Scorecard", "TokenPermissionsID", "Token-Permissions"),
+              "14": ("Scorecard", "TokenPermissionsID", "Token-Permissions"),
+              "15": ("Scorecard", "TokenPermissionsID", "Token-Permissions"),
+              "16": ("Scorecard", "TokenPermissionsID", "Token-Permissions"),
+              "17": ("Scorecard", "TokenPermissionsID", "Token-Permissions"),
+              "18": ("Scorecard", "TokenPermissionsID", "Token-Permissions"),
+          }
+          REPO = os.environ["REPO"]
+          ALERT_NUMBERS = os.environ.get("ALERT_NUMBERS", "").strip()
+          SUMMARY = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
+
+
+          def gh(*args, stdin=None, required=True):
+              """Run the GitHub CLI and return its stdout, failing loudly by default."""
+              completed = subprocess.run(
+                  ["gh", *args],
+                  input=stdin,
+                  capture_output=True,
+                  text=True,
+                  check=False,
+              )
+              if completed.returncode == 0:
+                  return completed.stdout
+              message = (completed.stderr or completed.stdout).strip()
+              if required:
+                  raise SystemExit(f"gh {' '.join(args[:2])} failed: {message}")
+              print(f"Warning: gh {' '.join(args[:2])} failed: {message}")
+              return None
+
+
+          def api(path, method="GET", payload=None, accept=None):
+              args = ["api", "-X", method, path]
+              if accept is not None:
+                  args += ["-H", f"Accept: {accept}"]
+              if payload is not None:
+                  args += ["--input", "-"]
+              return gh(*args, stdin=None if payload is None else json.dumps(payload))
+
+
+          def alert_api(number):
+              return f"repos/{REPO}/code-scanning/alerts/{number}"
+
+
+          def collect(sarif):
+              """Map each rule reported by a SARIF report to its findings."""
+              analyses = sarif.get("runs") or []
+              reported = {}
+              for analysis in analyses:
+                  for result in analysis.get("results") or []:
+                      text = str(result.get("message", {}).get("text", "")).strip()
+                      reported.setdefault(str(result.get("ruleId")), []).append(text)
+              return analyses, reported
+
+
+          def scorecard_report(branch, head):
+              """Read the SARIF artifact of the latest Scorecard run at `head`."""
+              runs = json.loads(
+                  api(
+                      f"repos/{REPO}/actions/workflows/{SCORECARD_WORKFLOW}/runs"
+                      f"?branch={branch}&status=success&per_page=1"
+                  )
+              ).get("workflow_runs") or []
+              if not runs:
+                  return None, f"No successful {SCORECARD_WORKFLOW} run on {branch}; nothing to do."
+              run = runs[0]
+              if run.get("conclusion") not in (None, "success"):
+                  return None, f"Scorecard run {run['id']} concluded {run.get('conclusion')!r}; nothing to do."
+              if run.get("head_sha") != head:
+                  return None, (
+                      f"{branch} advanced to {head[:7]} after scorecard run {run['id']} "
+                      f"analyzed {str(run.get('head_sha'))[:7]}; waiting for the next analysis."
+                  )
+
+              artifacts = (
+                  json.loads(api(f"repos/{REPO}/actions/runs/{run['id']}/artifacts")).get("artifacts")
+                  or []
+              )
+              artifact = next(
+                  (
+                      item
+                      for item in artifacts
+                      if item.get("name") == SARIF_ARTIFACT and not item.get("expired")
+                  ),
+                  None,
+              )
+              if artifact is None:
+                  return None, (
+                      f"Scorecard run {run['id']} has no usable {SARIF_ARTIFACT!r} artifact; "
+                      "not judging the findings."
+                  )
+
+              with tempfile.TemporaryDirectory(prefix="scorecard-") as directory:
+                  gh(
+                      "run",
+                      "download",
+                      str(run["id"]),
+                      "--repo",
+                      REPO,
+                      "--name",
+                      SARIF_ARTIFACT,
+                      "--dir",
+                      directory,
+                  )
+                  reports = sorted(Path(directory).rglob("*.sarif"))
+                  if not reports:
+                      return None, "The Scorecard artifact holds no SARIF report; not judging the findings."
+                  sarif = json.loads(reports[0].read_text(encoding="utf-8"))
+
+              analyses, reported = collect(sarif)
+              if not analyses:
+                  return None, "The SARIF report has no analysis runs; not judging the findings."
+              return reported, f"scorecard run {run['id']}"
+
+
+          def codeql_report(branch, head):
+              """Read every CodeQL analysis uploaded for `head`."""
+              # The analyses endpoint answers with a bare array, newest first.
+              analyses = json.loads(
+                  api(
+                      f"repos/{REPO}/code-scanning/analyses"
+                      f"?ref=refs/heads/{branch}&tool_name=CodeQL&per_page=100"
+                  )
+              ) or []
+              at_head = [analysis for analysis in analyses if analysis.get("commit_sha") == head]
+              if not at_head:
+                  return None, (
+                      f"No CodeQL analysis of {branch} at {head[:7]} yet; "
+                      "waiting for the next analysis."
+                  )
+
+              reported = {}
+              for analysis in at_head:
+                  sarif = json.loads(
+                      api(
+                          f"repos/{REPO}/code-scanning/analyses/{analysis['id']}",
+                          accept=SARIF_ACCEPT,
+                      )
+                  )
+                  runs, rules = collect(sarif)
+                  if not runs:
+                      return None, (
+                          f"CodeQL analysis {analysis['id']} has no SARIF runs; "
+                          "not judging the findings."
+                      )
+                  for rule, findings in rules.items():
+                      reported.setdefault(rule, []).extend(findings)
+              ids = ", ".join(str(analysis["id"]) for analysis in at_head)
+              return reported, f"CodeQL analyses {ids}"
+
+
+          numbers = [part.strip() for part in ALERT_NUMBERS.split(",") if part.strip()]
+          if not numbers:
+              raise SystemExit("ALERT_NUMBERS must name at least one code-scanning alert")
+          unmanaged = [
+              number
+              for number in numbers
+              if not number.isdigit() or number not in MANAGED_ALERTS
+          ]
+          if unmanaged:
+              raise SystemExit(
+                  "ALERT_NUMBERS must be managed numeric alert ids "
+                  f"({', '.join(sorted(MANAGED_ALERTS, key=int))}), got {', '.join(unmanaged)}"
+              )
+          numbers = list(dict.fromkeys(numbers))
+
+          pending = []
+          for number in numbers:
+              alert = json.loads(api(alert_api(number)))
+              if alert.get("state") == "dismissed":
+                  pending.append(number)
+              else:
+                  print(
+                      f"Alert #{number} is {alert.get('state')!r}, not dismissed; "
+                      "nothing to do for it."
+                  )
+          if not pending:
+              print("No managed alert is dismissed; nothing to do.")
+              sys.exit(0)
+
+          repository = json.loads(api(f"repos/{REPO}"))
+          branch = repository.get("default_branch")
+          if not branch:
+              raise SystemExit(f"Cannot determine the default branch of {REPO}")
+          head = json.loads(api(f"repos/{REPO}/commits/{branch}"))["sha"]
+
+          reports = {}
+          sources = {}
+          for tool in sorted({MANAGED_ALERTS[number][0] for number in pending}):
+              if tool == "Scorecard":
+                  reported, source = scorecard_report(branch, head)
+              elif tool == "CodeQL":
+                  reported, source = codeql_report(branch, head)
+              else:
+                  raise SystemExit(f"Alert tool {tool!r} has no report source in this job")
+              if reported is None:
+                  print(source)
+                  sys.exit(0)
+              reports[tool] = reported
+              sources[tool] = source
+
+          reopened = []
+          reported_rules = set()
+          for number in pending:
+              tool, rule, label = MANAGED_ALERTS[number]
+              findings = reports[tool].get(rule) or []
+              if findings:
+                  if (tool, rule) not in reported_rules:
+                      reported_rules.add((tool, rule))
+                      for finding in findings:
+                          print(f"{label} is still reported by {sources[tool]}: {finding}")
+                  print(f"Alert #{number} stays dismissed.")
+                  continue
+
+              api(alert_api(number), method="PATCH", payload={"state": "open"})
+              # A reopened alert whose finding is already absent from the latest
+              # analysis lands on `fixed` instead of `open`. Both clear the
+              # dismissal, and a later occurrence reopens the fixed alert.
+              state = json.loads(api(alert_api(number))).get("state")
+              if state not in ("open", "fixed"):
+                  raise SystemExit(
+                      f"Alert #{number} stayed {state!r}; the dismissal is still in place"
+                  )
+              reopened.append(number)
+              line = (
+                  f"Reopened alert #{number} ({label}): the report from {sources[tool]} "
+                  f"at {head[:7]} has no {label} finding, so the dismissal no longer hides it."
+              )
+              print(line)
+              if SUMMARY:
+                  with open(SUMMARY, "a", encoding="utf-8") as summary_file:
+                      summary_file.write(f"- {line}\n")
+
+          if not reopened:
+              print("No managed alert qualifies to reopen.")
+          PY

@@ -1,5 +1,13 @@
 # Troubleshooting
 
+## The DESLOC update dialog shows "icon not available"
+
+HACS 2.0.5 loads the update entity's picture from an external brands service,
+even though DESLOC includes local icon files. Use the optional
+[local update-entity picture customization](branding.md) to show the bundled
+icon. This requires a small Home Assistant configuration change; installing a
+DESLOC release alone does not apply it. The HACS catalog listing is separate.
+
 ## The phone app repeatedly returns to login
 
 Version 0.2.0 could automatically sign in after the phone had displaced HA's
@@ -53,9 +61,63 @@ a certificate problem.
 
 ## Command timeout or unknown state
 
-The cloud did not confirm a newer matching state in time, or a request failed.
-The command may still have reached the lock. Check physical state and the DESLOC
-app before deciding on another action. There are no automatic command retries.
+An accepted request does not prove that the bolt moved. DESLOC result code
+`2104` means the cloud no longer provides a confirmed result for that command;
+it can arrive before the integration's 45-second deadline. The command may
+still have reached the lock. This is distinct from an authentication error.
+Check physical state and the DESLOC app before deciding on another action.
+There are no automatic command retries.
+
+After an attempted command, HA suppresses the previous bolt report until the
+cloud supplies a newer state timestamp. `Unknown` can therefore coexist with
+successful polling, battery/RSSI readings, and a raw bolt code. Those readings
+can be cached; the unverified `onlineStatus` enum is not proof of a live device
+connection. A fresh report restores the reported state automatically. Do not
+reload the integration just to remove `Unknown`, because that does not confirm
+the physical bolt position.
+
+During a supervised C100 Plus test, the cloud expired the result roughly
+11 seconds after accepting an unlock request, but the lock opened later. The
+previous implementation then waited for its next minute-based poll before
+displaying the new state. This confirms that result expiry does not cancel an
+accepted command or prove that it will not execute.
+
+The 0.4.3 late-confirmation update stops polling an expired result and continues
+read-only state checks every two seconds within the original 45-second command
+deadline. The operation remains pending during this interval. A successful
+read with a strictly newer timestamp and the requested bolt state confirms the
+reported state; diagnostics still distinguish this from a successful command
+acknowledgement. An unchanged or opposite report cannot confirm the request.
+If the deadline expires, HA reports uncertainty and resumes normal polling.
+The integration never resends the command automatically, and delivery can still
+occur after the deadline.
+
+### Collect useful diagnostics
+
+1. Open **Settings → Devices & services → DESLOC** and use the affected lock
+   entry's menu to **Download diagnostics** before reloading or restarting HA.
+   The command snapshot is kept in memory only and records the most recent
+   lock/unlock attempt, not PIN operations or a persistent activity history.
+2. Check the command phase, outcome, elapsed time, result poll count, and
+   acceptance/acknowledgement flags alongside state freshness. Successful
+   polling with `awaiting_fresh_state` explains why HA may still show `Unknown`.
+   Acceptance means a result ID was returned; acknowledgement means the cloud
+   returned a successful command result. Neither is independent bolt sensing.
+   `result_expired` and `state_confirmed` are separate flags: a late matching
+   report can confirm the requested state even when acknowledgement is missing.
+   `state_poll_count` counts confirmation reads during that command attempt.
+3. If more evidence is needed, enable **debug logging** from the DESLOC
+   integration menu. Capture only a deliberate, supervised operation, then
+   disable debug logging and save the offered log. Do not repeatedly operate
+   the lock simply to produce more logs. See Home Assistant's
+   [debug logging instructions](https://www.home-assistant.io/docs/configuration/troubleshooting/#debug-logs-and-diagnostics).
+
+DESLOC's command diagnostics and log messages use fixed categories and counters;
+they do not include account credentials, PINs, names, MACs, device IDs, command
+IDs, HTTP payloads, or absolute command timestamps. Review the complete HA
+download before sharing, because it can also contain platform metadata and
+messages from other components. Include whether the bolt actually moved and
+whether the app, keypad, or manual thumb turn was used after the error.
 
 ## Unavailable entities or slow updates
 

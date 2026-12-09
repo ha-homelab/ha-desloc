@@ -11,13 +11,27 @@ gate. Unknown files, incomplete history, code, workflows and lockfile changes ru
 full validation.
 
 The optional `change_scope` policy provides exact `documentation_paths`, exact
-`required_paths` for documentation used as a build input, and
+`required_paths` for documentation used as a build or release-contract input, and
 `always_validate_workflows` for independently required checks. Documentation paths
 cannot exempt source, tests, fixtures, build configuration or dependencies.
-Manual dispatch, scheduled runs and release qualification remain full. Only with
-explicit `change_scope` opt-in does a documentation-only push stop before release
-preparation, version allocation, artifact builds or publication. This does not
-change the configured nightly policy.
+Documentation-only skipping applies to PR and merge-queue Quality checks only.
+Main pushes, manual dispatch, scheduled runs and release qualification remain
+full, including required security and release-contract checks. This preserves
+current-source release guarantees and the configured nightly policy.
+
+### Updating documentation-only CI routing
+
+The `toolkit_revision` in `.release-policy.json` records the historical imported
+release stack; it does not select the generator used for a later update. Keep
+existing action pins and release implementation when changing this routing.
+Follow the [shared CI Toolkit regeneration guide](https://github.com/victron-venus/venus-os-ci-toolkit/blob/main/docs/CHANGE_SCOPE.md#regenerate-documentation-scope-safely)
+from this repository's root. It defines the supported pinned generator, required
+clean-checkout checks, and scope-only update and verification commands.
+
+Review the resulting diff and run the workflow contract tests. The local
+`test_ci_release_scope_contract.py` test rejects any release entry point that
+stops requiring full validation. Custom validator additions still need an
+explicit graph review; this narrow command does not add new validators.
 
 ## Local checks
 
@@ -118,7 +132,7 @@ and PyPI publication use verified stable assets as a separate explicit operation
 
 - The existing Home Assistant pytest suite, HACS and Hassfest validators remain required. These do not prove physical DESLOC lock behavior or cloud account acceptance.
 - ha-desloc.zip preserves the published custom_components/desloc layout. Install this receipted asset manually to test the exact beta/RC overlay; existing HACS/source-archive installation retains committed base metadata.
-- The committed base is 0.3.3; the old v0.3.3b1 prerelease is preserved and does not qualify as a versioned RC. New beta/RC tags use the shared SemVer channel format.
+- The committed base is declared in version and synchronized with the integration manifest; the old v0.3.3b1 prerelease is preserved and does not qualify as a versioned RC. New beta/RC tags use the shared SemVer channel format.
 
 For public repositories, merge and verify the workflows before enabling the
 additive Terraform **CI gate** ruleset. Where release/deployment workflows use

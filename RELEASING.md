@@ -17,6 +17,10 @@ Changes use short-lived branches and reviewed pull requests into
 there is no separate permanent beta, RC or release branch. Branch/tag pushes do
 not publish stable releases. Every repository versions and releases independently.
 
+When present, `release-version-state` is a persistent allocation ledger. Retain
+it separately from development branches; never merge, rebase or reset it. See
+[ledger retention and recovery](https://github.com/victron-venus/venus-os-ci-toolkit/blob/main/docs/VERSIONING.md#durable-allocation-and-retries).
+
 The committed base version comes from `version`. A release preparation PR
 updates that version and any required native/package companion versions together.
 Version numbers are explicit; a commit message does not automatically select one.
@@ -134,7 +138,7 @@ does not substitute for acceptance of the selected RC.
 
 - The existing Home Assistant pytest suite, HACS and Hassfest validators remain required. These do not prove physical DESLOC lock behavior or cloud account acceptance.
 - ha-desloc.zip preserves the published custom_components/desloc layout. Install this receipted asset manually to test the exact beta/RC overlay; existing HACS/source-archive installation retains committed base metadata.
-- The committed base is 0.3.3; the old v0.3.3b1 prerelease is preserved and does not qualify as a versioned RC. New beta/RC tags use the shared SemVer channel format.
+- The committed base is declared in version and synchronized with the integration manifest; the old v0.3.3b1 prerelease is preserved and does not qualify as a versioned RC. New beta/RC tags use the shared SemVer channel format.
 
 Local checks run all commands in `local_checks`; missing toolchains, container
 runtimes or credentials are failures, not successful skips. They help reproduce

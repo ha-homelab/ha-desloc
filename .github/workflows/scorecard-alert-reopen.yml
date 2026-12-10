@@ -214,6 +214,15 @@ jobs:
 
               reported = {}
               for analysis in at_head:
+                  # GitHub keeps an analysis that failed to process in the list
+                  # for the head and answers 422 for its SARIF. It holds no
+                  # findings, so it cannot be judged: defer to the next upload
+                  # instead of failing the hourly upkeep run.
+                  if analysis.get("error"):
+                      return None, (
+                          f"CodeQL analysis {analysis['id']} was not processed "
+                          f"({analysis['error']}); not judging the findings."
+                      )
                   sarif = json.loads(
                       api(
                           f"repos/{REPO}/code-scanning/analyses/{analysis['id']}",

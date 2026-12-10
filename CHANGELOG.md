@@ -14,6 +14,9 @@
   CodeQL alerts from the CodeQL analyses of the default-branch head.
 - Raise the committed base version to 0.5.0 so the release pipeline can publish
   betas again after stable 0.4.4 took that version.
+- Keep the scheduled alert upkeep from failing on a CodeQL analysis GitHub kept
+  but could not process: such an analysis reports no findings, so the job
+  defers to the next upload and judges nothing instead of exiting on the 422.
 
 ### Upgrade
 

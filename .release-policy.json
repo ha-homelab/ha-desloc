@@ -77,5 +77,8 @@
       "documentation.yml",
       "validate.yml"
     ]
+  },
+  "release_concurrency": {
+    "queue": "single"
   }
 }

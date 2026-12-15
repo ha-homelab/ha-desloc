@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import package_release
 import stage_release_assets
 import version_plan
+import version_state
 import version_receipt
 
 
@@ -53,7 +54,7 @@ class IntegrationPackagingTest(unittest.TestCase):
         self.sha = subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=self.root, text=True
         ).strip()
-        self.base = version_plan.read_base_version(self.root, self.policy)
+        self.base = version_state.base_version(self.root, self.policy)
         self.originals = {
             item["path"]: (self.root / item["path"]).read_bytes()
             for item in self.policy["versioning"]["files"]

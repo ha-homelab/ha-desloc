@@ -73,8 +73,8 @@ class IntegrationPackagingTest(unittest.TestCase):
                 subprocess.run(
                     [
                         sys.executable,
-                        str(self.root / "scripts/version_plan.py"),
-                        "sync",
+                        str(self.root / "scripts/apply_release_plan.py"),
+                        
                         "--root",
                         str(self.root),
                         "--plan",

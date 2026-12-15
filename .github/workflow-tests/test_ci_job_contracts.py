@@ -478,14 +478,23 @@ class ReleasePipelineJobContract(unittest.TestCase):
             text=True,
         )
 
-    @staticmethod
-    def passing_results():
-        return {
-            "prepare": {"result": "success", "outputs": {"status": "ready"}},
-            "checks": {"result": "success", "outputs": {}},
-            "build": {"result": "success", "outputs": {}},
-            "fuzz": {"result": "skipped", "outputs": {}},
-        }
+    def needed_jobs(self):
+        """The jobs whose results the release gate judges."""
+        names = list(self.jobs["gate"].get("needs", []))
+        self.assertTrue(names, "the release gate must depend on its jobs")
+        return names
+
+    def passing_results(self):
+        """A passing run, as the gate sees every job it needs.
+
+        The inventory comes from the gate's own `needs`, so a job the pipeline
+        gains — `proven`, since a merged tree is proved rather than re-gated —
+        reaches this harness without the fixture naming it.
+        """
+        results = {name: {"result": "success", "outputs": {}} for name in self.needed_jobs()}
+        results["prepare"]["outputs"] = {"status": "ready"}
+        results["fuzz"]["result"] = "skipped"
+        return results
 
     def test_gate_requires_successful_checks_and_build(self):
         accepted = self.run_release_gate(self.passing_results())
@@ -515,7 +524,7 @@ class ReleasePipelineJobContract(unittest.TestCase):
             )
 
     def test_gate_rejects_incomplete_needs(self):
-        for name in ("prepare", "checks", "build", "fuzz"):
+        for name in self.needed_jobs():
             results = self.passing_results()
             del results[name]
             process = self.run_release_gate(results)

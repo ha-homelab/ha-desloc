@@ -32,7 +32,7 @@ jobs:
       pull-requests: read
       statuses: write
     # Replace this pin with the reviewed toolkit commit containing this workflow.
-    uses: victron-venus/venus-os-ci-toolkit/.github/workflows/review-policy-reusable.yml@7bfbe9d92582b138fe3c7d27c2b199cb3dfc97cf # v0.1.20
+    uses: victron-venus/venus-os-ci-toolkit/.github/workflows/review-policy-reusable.yml@20b6abe639e90b78e11b74ec0676a366b55e607f # v0.1.20
     with:
       allow-coderabbit-rate-limit: true
       pull-request-number: ${{ inputs.pull-request-number || '' }}
